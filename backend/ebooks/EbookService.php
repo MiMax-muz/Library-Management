@@ -6,7 +6,7 @@ require_once __DIR__.'/../notifications/NotificationService.php';
 final class EbookService {
  public function __construct(private PDO $db){}
  public function catalog(array $u):array{
-  return Input::query($this->db,"SELECT e.*,s.ten_sach,s.ma_sach,(SELECT MAX(file_version) FROM ebook_file f WHERE f.ebook_id=e.ebook_id) latest_version,a.expires_at,a.revoked_at FROM ebook e JOIN sach s USING(sach_id) LEFT JOIN ebook_access a ON a.ebook_id=e.ebook_id AND a.tai_khoan_id=?".(!in_array($u['vai_tro'],['admin','librarian'],true)?' WHERE e.active=1 AND s.dang_luu_hanh=1':'').' ORDER BY e.ebook_id DESC',[$u['tai_khoan_id']])->fetchAll();
+  return Input::query($this->db,"SELECT e.*,s.ten_sach,s.ma_sach,(SELECT MAX(file_version) FROM ebook_file f WHERE f.ebook_id=e.ebook_id) latest_version,(SELECT f.ebook_file_id FROM ebook_file f WHERE f.ebook_id=e.ebook_id ORDER BY f.file_version DESC LIMIT 1) latest_file_id,a.expires_at,a.revoked_at FROM ebook e JOIN sach s USING(sach_id) LEFT JOIN ebook_access a ON a.ebook_id=e.ebook_id AND a.tai_khoan_id=?".(!in_array($u['vai_tro'],['admin','librarian'],true)?' WHERE e.active=1 AND s.dang_luu_hanh=1':'').' ORDER BY e.ebook_id DESC',[$u['tai_khoan_id']])->fetchAll();
  }
  public function detail(int $id,array $u):array{
   $e=Input::query($this->db,'SELECT e.*,s.ten_sach,s.dang_luu_hanh book_active FROM ebook e JOIN sach s USING(sach_id) WHERE ebook_id=?',[$id])->fetch();if(!$e||(!in_array($u['vai_tro'],['admin','librarian'],true)&&(!$e['active']||!$e['book_active'])))throw new ApiException(404,'NOT_FOUND','Không có eBook.');

@@ -2,9 +2,13 @@
 declare(strict_types=1);
 final class BookService {
  public function __construct(private PDO $db) {}
- public function listing(array $filter): array {
-  $sql="SELECT s.*,t.ten_the_loai,(SELECT COUNT(*) FROM ban_sach b WHERE b.sach_id=s.sach_id AND b.tinh_trang='available' AND b.dang_luu_hanh=1 AND s.dang_luu_hanh=1) available FROM sach s JOIN the_loai t USING(the_loai_id) WHERE (s.ten_sach LIKE ? OR s.ma_sach LIKE ? OR s.isbn LIKE ? OR s.subtitle LIKE ? OR s.subjects LIKE ? OR s.tags LIKE ? OR s.issn LIKE ? OR REPLACE(s.isbn,'-','') LIKE ?)";
+ public function listing(array $filter, bool $circulatingOnly=false): array {
+  $sql="SELECT s.*,t.ten_the_loai,
+   EXISTS(SELECT 1 FROM ban_sach b WHERE b.sach_id=s.sach_id) has_print,
+   (s.dang_luu_hanh=1 AND EXISTS(SELECT 1 FROM ebook e JOIN ebook_file f USING(ebook_id) WHERE e.sach_id=s.sach_id AND e.active=1)) has_ebook,
+   (SELECT COUNT(*) FROM ban_sach b WHERE b.sach_id=s.sach_id AND b.tinh_trang='available' AND b.dang_luu_hanh=1 AND s.dang_luu_hanh=1) available FROM sach s JOIN the_loai t USING(the_loai_id) WHERE (s.ten_sach LIKE ? OR s.ma_sach LIKE ? OR s.isbn LIKE ? OR s.subtitle LIKE ? OR s.subjects LIKE ? OR s.tags LIKE ? OR s.issn LIKE ? OR REPLACE(s.isbn,'-','') LIKE ?)";
   $q='%'.($filter['q']??'').'%';$normalized=preg_replace('/[\s-]+/','',$q);$args=[$q,$q,$q,$q,$q,$q,$normalized,$normalized];
+  if ($circulatingOnly) $sql.=' AND s.dang_luu_hanh=1';
   $resource=$filter['resource']??'all';
   if ($resource==='print') {
    $sql.=' AND EXISTS (SELECT 1 FROM ban_sach b WHERE b.sach_id=s.sach_id)';
@@ -13,7 +17,9 @@ final class BookService {
    $sql.=" AND s.dang_luu_hanh=1 AND EXISTS (SELECT 1 FROM ebook e JOIN ebook_file f USING(ebook_id) WHERE e.sach_id=s.sach_id AND e.active=1 $access)";
   }
   if(!empty($filter['category'])){$sql.=' AND s.the_loai_id=?';$args[]=Input::id($filter['category']);}
-  return Input::query($this->db,$sql.' ORDER BY s.sach_id DESC LIMIT 500',$args)->fetchAll();
+  $formats=['print_only'=>'has_print=1 AND has_ebook=0','ebook_only'=>'has_print=0 AND has_ebook=1','both'=>'has_print=1 AND has_ebook=1'];
+  if(isset($formats[$resource]))$sql.=' HAVING '.$formats[$resource];
+  return Input::query($this->db,$sql.' ORDER BY s.sach_id DESC',$args)->fetchAll();
  }
  public function detail(int $id): array {
   $book=Input::query($this->db,'SELECT * FROM sach WHERE sach_id=?',[$id])->fetch();

@@ -1,3 +1,4 @@
+import {addToCart,requestedCopies} from '../loans/catalog.js';
 import {request} from '../shared/api.js';
 import {currentUser} from '../shared/session.js';
 import {form,field,select,data,table,heading,button} from '../shared/forms.js';
@@ -19,7 +20,28 @@ export async function mount({container,signal,params={}}){
   const term=document.createElement('dt'),entry=document.createElement('dd');
   term.textContent=label;entry.textContent=value||'Chưa cập nhật';entry.style.whiteSpace='pre-line';info.append(term,entry);
  }
- panel.append(info);editor.append(panel);editor.scrollIntoView({block:'start'});
+ panel.append(info);
+ if(!manage && book.copies.length){
+  const copies=book.copies.filter(copy=>Number(book.dang_luu_hanh) && Number(copy.dang_luu_hanh) && copy.tinh_trang==='available');
+  const controls=document.createElement('div');
+  const status=document.createElement('p');
+  status.setAttribute('role','status');
+  const borrow=button(controls,'Thêm vào giỏ mượn',async()=>{
+   try{
+    borrow.disabled=true;
+    const requested=requestedCopies(await data('/loans/requests',signal));
+    if(signal.aborted)return;
+    if(!copies.some(copy=>requested.has(Number(copy.ban_sach_id))))addToCart(book,copies[0]);
+    location.hash='#/loans';
+   }catch(error){status.textContent=error.message;borrow.disabled=false;}
+  });
+  borrow.className='btn';
+  borrow.disabled=!copies.length;
+  if(!copies.length)status.textContent='Hiện chưa có bản sách để mượn.';
+  controls.append(status);
+  panel.append(controls);
+ }
+ editor.append(panel);editor.scrollIntoView({block:'start'});
  if(!manage && book.ebook_ids?.length){
   const digital=document.createElement('section');digital.className='panel';editor.append(digital);
   heading(digital,'Bản điện tử');
@@ -31,7 +53,7 @@ export async function mount({container,signal,params={}}){
    if(ebook.can_read){
     for(const file of ebook.versions){
      const read=document.createElement('a');read.className='btn';read.href='#/reader/'+file.ebook_file_id;
-     read.textContent='Đọc trực tuyến · Phiên bản '+file.file_version;digital.append(read);
+     read.textContent='Xem nội dung · Phiên bản '+file.file_version;digital.append(read);
     }
    }else{
     status.textContent='Cần quyền mượn để đọc bản PDF.';
@@ -45,7 +67,7 @@ export async function mount({container,signal,params={}}){
   }
  } if(manage){button(editor,'Sửa đầu sách',()=>edit(book));button(editor,'Xóa đầu sách',async()=>{if(confirm('Xóa đầu sách này?'))try{await request('/books/'+book.sach_id,{method:'DELETE',signal});location.hash='/books';}catch(e){alert(e.message);}});}
  const copyEditor=document.createElement('section');
- const copy=(c={})=>{copyEditor.replaceChildren();heading(copyEditor,'Thông tin bản sách');form(copyEditor,[field('ma_ban_sach','Mã bản sách'),select('vi_tri_id','Vị trí',locations.filter(l=>Number(l.the_loai_id)===Number(book.the_loai_id)).map(l=>[l.vi_tri_id,l.ma_vi_tri])),select('tinh_trang','Tình trạng',[['available','Khả dụng'],['damaged','Hỏng'],['lost','Mất']]),active],c,async d=>{await request('/books/'+book.sach_id+'/copies'+(c.ban_sach_id?'/'+c.ban_sach_id:''),{method:c.ban_sach_id?'PUT':'POST',body:d,signal});await detail(book);});};
+ const copy=(c={})=>{copyEditor.replaceChildren();heading(copyEditor,'Thông tin bản sách');form(copyEditor,[field('ma_ban_sach','Mã bản sách'),select('vi_tri_id','Vị trí',locations.filter(l=>Number(l.the_loai_id)===Number(book.the_loai_id)).map(l=>[l.vi_tri_id,l.ma_vi_tri])),select('tinh_trang','Tình trạng',[['format','Định dạng'],['printAvailable','Bản vật lý có sẵn'],['damaged','Hỏng'],['lost','Mất']]),active],c,async d=>{await request('/books/'+book.sach_id+'/copies'+(c.ban_sach_id?'/'+c.ban_sach_id:''),{method:c.ban_sach_id?'PUT':'POST',body:d,signal});await detail(book);});};
  table(editor,book.copies,[['ma_ban_sach','Mã bản'],['ma_vi_tri','Vị trí'],['tinh_trang','Tình trạng'],['dang_luu_hanh','Lưu hành']],manage?[['Sửa',copy],['Xóa',async c=>{if(confirm('Xóa bản sách?')){await request('/copies/'+c.ban_sach_id,{method:'DELETE',signal});await detail(book);}}]]:[]);
  if(manage)button(editor,'Thêm bản sách',()=>copy());editor.append(copyEditor);
  };
@@ -53,7 +75,7 @@ export async function mount({container,signal,params={}}){
  const search=document.createElement('form');
  search.className='shelf-search';
  search.setAttribute('role','search');
- search.innerHTML='<input class="input" type="search" name="q" aria-label="Từ khóa tra cứu" placeholder="Tìm kiếm"><select class="select" name="resource" aria-label="Loại tài liệu"><option value="all">Tất cả tài liệu</option><option value="print">Tài liệu in</option><option value="digital">Tài liệu số</option><option value="online">Tài nguyên trực tuyến</option></select><button class="btn" type="submit">Tìm kiếm</button>';
+ search.innerHTML='<input class="input" type="search" name="q" aria-label="Từ khóa tra cứu" placeholder="Tìm kiếm"><select class="select" name="resource" aria-label="Loại tài liệu"><option value="all">Tất cả</option><option value="print">Sách</option><option value="digital">eBook</option></select><button class="btn" type="submit">Tìm kiếm</button>';
  controls.append(search);
  let revision=0;
  async function filterBooks(){
@@ -68,7 +90,13 @@ export async function mount({container,signal,params={}}){
  }
  search.onsubmit=event=>{event.preventDefault();filterBooks();};
  search.elements.resource.onchange=filterBooks;
- const draw=rows=>{results.replaceChildren();table(results,rows,[['cover_path','Bìa'],['ma_sach','Mã sách'],['ten_sach','Tên sách'],['ten_the_loai','Thể loại'],['available','Khả dụng']],[['Chi tiết',book=>window.open('#/books/'+book.sach_id,'_blank','noopener')]]);results.querySelectorAll('tbody tr').forEach((tr,i)=>{if(!rows[i])return;const td=tr.cells[0],img=cover(rows[i]);td.replaceChildren();if(img)td.append(img);else td.textContent='Chưa có bìa';});};draw(books);
+ const draw=rows=>{results.replaceChildren();const catalog=rows.map(book=>{
+   const formats=[];
+   if(Number(book.has_print))formats.push('Sách');
+   if(Number(book.has_ebook))formats.push('eBook');
+   return {...book,format:formats.join(' + ') || 'Chưa có bản',printAvailable:Number(book.has_print)?book.available:'—'};
+  });
+  table(results,catalog,[['cover_path','Bìa'],['ma_sach','Mã sách'],['ten_sach','Tên sách'],['ten_the_loai','Thể loại'],['format','Định dạng'],['printAvailable','Bản vật lý có sẵn']],[['Chi tiết',book=>window.open('#/books/'+book.sach_id,'_blank','noopener')]]);results.querySelectorAll('tbody tr').forEach((tr,i)=>{if(!rows[i])return;const td=tr.cells[0],img=cover(rows[i]);td.replaceChildren();if(img)td.append(img);else td.textContent='Chưa có bìa';});};draw(books);
  if(!manage)return;button(controls,'Thêm sách',()=>edit());
  const catalogs=[['categories','Thể loại',categories,'the_loai_id',[field('ma_the_loai','Mã thể loại'),field('ten_the_loai','Tên thể loại')]],['locations','Vị trí',locations,'vi_tri_id',[select('the_loai_id','Thể loại',opts),field('ma_vi_tri','Mã vị trí (MA_THE_LOAI-KE)'),field('mo_ta','Mô tả')]],['authors','Tác giả',authors,'tac_gia_id',[field('ho_ten','Họ tên')]],['publishers','Nhà xuất bản',publishers,'nha_xuat_ban_id',[field('ten_nha_xuat_ban','Tên nhà xuất bản')]]];
  for(const [path,title,rows,key,fields] of catalogs)button(controls,title,()=>{editor.replaceChildren();heading(editor,title);const f=document.createElement('section');const change=(row={})=>{f.replaceChildren();form(f,fields,row,async d=>{await request('/'+path+(row[key]?'/'+row[key]:''),{method:row[key]?'PUT':'POST',body:d,signal});await mount({container,signal,params});});};button(editor,'Thêm '+title.toLowerCase(),()=>change());table(editor,rows,[[key,'ID'],...fields.map(x=>[x.key,x.label])],[['Sửa',change],['Xóa',async row=>{if(confirm('Xóa mục này?')){await request('/'+path+'/'+row[key],{method:'DELETE',signal});await mount({container,signal});}}]]);editor.append(f);});

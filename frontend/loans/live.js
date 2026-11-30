@@ -1,10 +1,11 @@
-import {borrowCatalog} from './catalog.js';
+import {renderCart} from './catalog.js';
 import {request} from '../shared/api.js';
 import {currentUser} from '../shared/session.js';
 import {data,form,field,select,heading,table} from '../shared/forms.js';
 import {action,paragraph,states} from '../shared/actions.js';
+const requestStates={...states,approved:'Đã duyệt · Chờ bàn giao'};
 export async function mount({container,signal,params={}}){
- const staff=currentUser().vai_tro!=='user';const [requests,items,books]=await Promise.all([data('/loans/requests',signal),(staff||params.id)?data('/loans/items',signal):[],(staff||params.id)?Promise.resolve([]):data('/books',signal)]);if(signal.aborted)return;
+ const staff=currentUser().vai_tro!=='user';const [requests,items]=await Promise.all([data('/loans/requests',signal),data('/loans/items',signal)]);if(signal.aborted)return;
  container.replaceChildren();const refresh=()=>mount({container,signal,params});const send=async(path,body={})=>{await request(path,{method:'POST',body,signal});await refresh();};
  if(params.id){
   const r=requests.find(row=>String(row.request_id)===params.id);
@@ -12,8 +13,9 @@ export async function mount({container,signal,params={}}){
   const detail=container;
   const localTime=value=>new Date(value.replace(' ','T')+'Z').toLocaleString('vi-VN',{timeZone:'Asia/Ho_Chi_Minh'});
   heading(detail,'Thông tin phiếu mượn');
-  paragraph(detail,'Mã phiếu: '+r.request_id+' · '+r.ho_ten+' · '+states[r.status]);
+  paragraph(detail,'Mã phiếu: '+r.request_id+' · '+r.ho_ten+' · '+requestStates[r.status]);
   paragraph(detail,'Ngày giờ gửi phiếu: '+localTime(r.requested_at));
+  if(!staff && r.status==='approved')paragraph(detail,'Bạn đến quầy thư viện nhận sách. Ngày mượn và hạn trả sẽ hiển thị sau khi thủ thư xác nhận bàn giao.');
   const borrowed=new Map(items.filter(i=>String(i.request_id)===params.id).map(i=>[String(i.ban_sach_id),i]));
   const rows=r.copies.map(copy=>{
    const item=borrowed.get(String(copy.ban_sach_id));
@@ -34,10 +36,16 @@ export async function mount({container,signal,params={}}){
   }if(['pending','approved'].includes(r.status))action(detail,'Hủy yêu cầu',()=>send('/loans/requests/'+r.request_id+'/cancel'));
   return;
  }
- if(!staff){const policy=await data('/loans/policy',signal);if(signal.aborted)return;borrowCatalog(container,books,policy,signal,refresh);}
+ if(!staff){const policy=await data('/loans/policy',signal);if(signal.aborted)return;renderCart(container,Number(policy.borrow_per_request),signal,refresh,requests);}
  const requestsPanel=document.createElement('section');requestsPanel.className='loan-requests-panel';container.append(requestsPanel);heading(requestsPanel,'Yêu cầu mượn');
- table(requestsPanel,requests.map(r=>({...r,state:states[r.status],titles:r.copies.map(c=>c.ten_sach+' ('+c.ma_ban_sach+')').join(', ')})),[['request_id','Mã phiếu'],['ho_ten','Độc giả'],['titles','Sách'],['state','Trạng thái']],[['Xử lý / chi tiết',r=>window.open('#/loans/requests/'+r.request_id,'_blank','noopener')]]);
- if(!staff)return;
+ table(requestsPanel,requests.map(r=>({...r,state:requestStates[r.status],titles:r.copies.map(c=>c.ten_sach+' ('+c.ma_ban_sach+')').join(', ')})),[['request_id','Mã phiếu'],['ho_ten','Độc giả'],['titles','Sách'],['state','Trạng thái']],[['Xử lý / chi tiết',r=>window.open('#/loans/requests/'+r.request_id,'_blank','noopener')]]);
+ if(!staff){
+  heading(container,'Lịch sử mượn');
+  table(container,items.map(item=>({...item,state:states[item.status]||item.status})),
+   [['ten_sach','Tên sách'],['ma_ban_sach','Mã bản'],['due_date','Hạn trả'],['state','Trạng thái']],
+   [['Chi tiết phiếu',item=>{location.hash='#/loans/requests/'+item.request_id;}]]);
+  return;
+ }
  heading(container,'Phiếu mượn / trả / gia hạn');const results=document.createElement('section'),editor=document.createElement('section');
  const draw=rows=>{results.replaceChildren();table(results,rows.map(i=>({...i,state:states[i.status]})),[['loan_item_id','Mã lượt'],['ho_ten','Độc giả'],['ten_sach','Sách'],['ma_ban_sach','Bản'],['due_date','Hạn trả'],['renewal_count','Lần gia hạn'],['state','Trạng thái'],['fine_total','Phạt đã ghi']],[['Chi tiết / thao tác',i=>{editor.replaceChildren();heading(editor,i.ten_sach+' · '+i.ma_ban_sach);paragraph(editor,'Hạn trả: '+i.due_date);if(i.status!=='borrowed'){paragraph(editor,'Lượt mượn đã kết thúc.');return;}
  if(i.pending_renewal){paragraph(editor,'Có yêu cầu gia hạn đang chờ duyệt.');if(staff){action(editor,'Duyệt gia hạn',()=>send('/loans/renewals/'+i.pending_renewal,{approve:true}));action(editor,'Từ chối gia hạn',()=>send('/loans/renewals/'+i.pending_renewal,{approve:false}));}}else action(editor,'Yêu cầu gia hạn',()=>send('/loans/items/'+i.loan_item_id+'/renew'));

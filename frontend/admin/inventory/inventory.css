@@ -1,0 +1,96 @@
+.content.inventory-content > .eyebrow,
+.content.inventory-content > #page-title,
+.content.inventory-content > .sub { display: none; }
+.inventory-page { color:#243e2f; }
+.inventory-page [hidden], .inventory-dialog [hidden] { display:none!important; }
+.inventory-head { display:flex;align-items:center;justify-content:space-between;gap:15px;margin:3px 0 23px; }
+.inventory-eyebrow { margin:0;color:#3b9b5c;font-size:10px;font-weight:800;letter-spacing:1.5px; }
+.inventory-head h2 { margin:7px 0;font:800 28px Manrope,sans-serif;letter-spacing:-.7px; }
+.inventory-head>div>p:last-child { margin:0;color:#7e9185;font-size:13px; }
+.inventory-head-icon { display:grid;place-items:center;width:49px;height:49px;border-radius:13px;background:#e6f5eb;color:#319555;font-size:29px; }
+.inventory-stats { display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:15px;margin-bottom:29px; }
+.inventory-stats>div { display:flex;flex-direction:column;min-height:112px;padding:18px 20px;background:#fff;border:1px solid #e1ebe3;border-radius:12px;box-shadow:0 3px 13px #16372208; }
+.inventory-stats>div:nth-child(2) { border-top:3px solid #5cafd6; }
+.inventory-stats>div:nth-child(3) { border-top:3px solid #e2b65d; }
+.inventory-stats>div:nth-child(4) { border-top:3px solid #ae91d5; }
+.inventory-stats span { color:#7f9185;font-size:11px;font-weight:700; }
+.inventory-stats strong { margin:3px 0;font:800 25px Manrope,sans-serif; }
+.inventory-stats small { color:#9cad9f;font-size:10px; }
+.inventory-tabs { display:flex;gap:24px;border-bottom:1px solid #dfe9e1; }
+.inventory-tabs button { border:0;border-bottom:2px solid transparent;background:transparent;color:#819487;padding:0 0 13px;font-size:13px;font-weight:700; }
+.inventory-tabs button.active { border-bottom-color:#3b9e60;color:#248147; }
+.inventory-tabs b { display:inline-block;margin-left:4px;padding:2px 7px;border-radius:20px;background:#eaf1eb;color:#678473;font-size:10px; }
+.inventory-tabs button.active b { background:#dff3e4;color:#23814a; }
+.inventory-panel { background:#fff;border:1px solid #e1ebe3;border-top:0;border-radius:0 0 12px 12px;box-shadow:0 4px 14px #16372208; }
+.inventory-panel-head { display:flex;align-items:center;justify-content:space-between;gap:10px;padding:22px 23px; }
+.inventory-panel-head h3 { margin:0 0 5px;font:800 16px Manrope,sans-serif; }
+.inventory-panel-head p { margin:0;color:#849589;font-size:12px; }
+.inventory-panel-head>span { color:#61846b;background:#edf6ef;padding:7px 10px;border-radius:20px;font-size:11px;white-space:nowrap; }
+.inventory-filters { display:flex;gap:10px;padding:0 23px 19px; }
+.inventory-filters .input { flex:1;min-width:140px; }
+.inventory-filters .select { min-width:145px;max-width:190px; }
+.inventory-filters .input,.inventory-filters .select { height:40px;font-size:12px; }
+.inventory-table-wrap { overflow-x:auto; }
+.inventory-table-wrap table { width:100%;min-width:790px;border-collapse:collapse;text-align:left; }
+.inventory-table-wrap th { padding:13px 19px;background:#f7faf7;color:#839687;font-size:10px;letter-spacing:.6px;white-space:nowrap; }
+.inventory-table-wrap td { padding:13px 19px;border-top:1px solid #edf2ee;color:#516a59;font-size:12px;vertical-align:middle; }
+.inventory-table-wrap tbody tr:hover { background:#fcfefc; }
+.inventory-book-cell { display:flex;align-items:center;gap:11px;min-width:230px; }
+.inventory-book-cell strong,.inventory-table-wrap td strong { display:block;color:#2a4a35;font-size:12px; }
+.inventory-book-cell small,.inventory-table-wrap td small { display:block;margin-top:4px;color:#8ea395;font-size:11px; }
+.inventory-cover { display:block;width:35px;height:47px;object-fit:contain;border-radius:5px;background:#e8f2e8;box-shadow:0 2px 7px #1637221c;flex:none; }
+.inventory-cover-empty { display:grid;place-items:center;background:linear-gradient(140deg,#a9d0b2,#477d5c);color:#fff;font-weight:800;font-size:18px; }
+.inventory-pill { display:inline-flex;align-items:center;gap:6px;padding:6px 10px;border-radius:99px;background:#e8f7ec;color:#2b9650;font-size:10px;font-weight:800;white-space:nowrap; }
+.inventory-pill:before { content:'';width:6px;height:6px;border-radius:50%;background:currentColor; }
+.inventory-pill.borrowed { background:#e9f3fb;color:#4688bf; }
+.inventory-pill.damaged { background:#fff4df;color:#b77c24; }
+.inventory-pill.lost { background:#fceceb;color:#bc6156; }
+.inventory-check-button { padding:7px 11px!important;color:#23884a!important;border-color:#bfe2c9!important;background:#f5fbf6!important;font-size:11px!important;white-space:nowrap; }
+.inventory-check-button:hover { background:#e5f4e9!important; }
+.inventory-note-cell { min-width:200px;max-width:420px;white-space:pre-wrap;overflow-wrap:anywhere; }
+.inventory-empty { padding:32px 15px!important;text-align:center;color:#90a294!important; }
+.inventory-foot { display:flex;justify-content:space-between;align-items:center;gap:10px;padding:13px 22px;border-top:1px solid #edf2ee;color:#8da193;font-size:11px; }
+.inventory-pages { display:flex;align-items:center;gap:8px; }
+.inventory-pages .btn { padding:6px 9px;font-size:11px; }
+.inventory-dialog { border:0;border-radius:16px;padding:0;width:min(540px,calc(100vw - 28px));max-height:min(90vh,800px);color:#263f30;box-shadow:0 24px 80px #12352270; }
+.inventory-dialog::backdrop { background:#09291ba6; }
+.inventory-dialog form { display:flex;flex-direction:column;max-height:min(90vh,800px); }
+.inventory-dialog-head { display:flex;justify-content:space-between;align-items:flex-start;gap:12px;padding:23px 26px 18px;border-bottom:1px solid #eaf0eb; }
+.inventory-dialog-head h3 { margin:5px 0 0;font:800 21px Manrope,sans-serif; }
+.inventory-dialog-head button { border:0;border-radius:8px;background:#f1f5f2;color:#718877;width:32px;height:32px;font-size:24px;line-height:1; }
+.inventory-dialog-body { overflow:auto;padding:20px 26px; }
+.inventory-copy-summary { display:flex;align-items:center;gap:11px;padding:12px;border:1px solid #e4eee5;background:#f7faf7;border-radius:10px; }
+.inventory-copy-summary>div { flex:1;min-width:0; }
+.inventory-copy-summary strong { display:block;font-size:13px; }
+.inventory-copy-summary small { display:block;margin-top:3px;color:#8ea394;font-size:11px; }
+.inventory-copy-summary .inventory-cover { width:36px;height:45px; }
+.inventory-meta { display:flex;justify-content:space-between;margin:15px 2px 23px;color:#849688;font-size:12px; }
+.inventory-meta strong { color:#385543; }
+.inventory-field { display:block;margin-top:17px;color:#3a5642;font-size:12px;font-weight:800; }
+.inventory-field .select,.inventory-field .input { display:block;width:100%;margin-top:8px;padding:10px 12px; }
+.inventory-field .select:disabled { color:#718376;background:#f2f6f3; }
+.inventory-field textarea { min-height:105px;resize:vertical; }
+.inventory-field-help { display:flex;justify-content:space-between;gap:10px;margin-top:7px;color:#91a295;font-size:10px; }
+.inventory-loan-hint { padding:10px 12px;border:1px solid #d8eafa;border-radius:8px;background:#eef6fc;color:#49789d;font-size:11px;line-height:1.5; }
+.inventory-error { margin:12px 0 0;color:#af3838;font-size:12px; }
+.inventory-error:empty { display:none; }
+.inventory-dialog-actions { display:flex;justify-content:flex-end;gap:9px;padding:16px 26px;border-top:1px solid #eaf0eb; }
+.inventory-dialog-actions .btn { font-size:12px; }
+@media(max-width:1100px) { .inventory-stats { grid-template-columns:repeat(2,minmax(0,1fr)); } }
+@media(max-width:650px) {
+  .inventory-head h2 { font-size:23px; }
+  .inventory-head-icon,.inventory-panel-head>span { display:none; }
+  .inventory-stats { gap:9px; }
+  .inventory-stats>div { min-height:100px;padding:12px; }
+  .inventory-stats strong { font-size:20px; }
+  .inventory-tabs { gap:14px; }
+  .inventory-tabs button { font-size:11px; }
+  .inventory-panel-head { padding:17px 14px; }
+  .inventory-filters { flex-wrap:wrap;padding:0 14px 15px; }
+  .inventory-filters .input { flex-basis:100%; }
+  .inventory-filters .select { flex:1;min-width:0; }
+  .inventory-foot { flex-direction:column;align-items:flex-start;padding:12px 14px; }
+  .inventory-dialog-head { padding:18px; }
+  .inventory-dialog-body { padding:18px; }
+  .inventory-dialog-actions { padding:14px 18px; }
+}

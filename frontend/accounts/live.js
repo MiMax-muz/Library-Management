@@ -2,7 +2,16 @@ import {request,setCsrfToken} from '../shared/api.js';
 import {refreshSession,currentUser} from '../shared/session.js';
 import {form,field,select,data,table,heading,button} from '../shared/forms.js';
 const roles=[['user','User'],['librarian','Nhân viên thư viện'],['admin','Admin']];
-export function mountLogin({container,signal,onLogin}){
+export function mountLogin({container: root,signal,onLogin}){
+ const card=document.createElement('section');
+ card.className='auth-card';
+ const brand=document.createElement('header');
+ brand.className='auth-brand';
+ brand.innerHTML='<span class="auth-mark" aria-hidden="true">▤</span><strong>UniLib</strong><span>Thư viện đại học</span>';
+ const container=document.createElement('div');
+ container.className='auth-body';
+ card.append(brand,container);
+ root.replaceChildren(card);
  const message=text=>{const p=document.createElement('p');p.setAttribute('role','status');p.textContent=text;container.prepend(p);};
  const registered=(email,result)=>{
  container.replaceChildren();heading(container,'Xác thực tài khoản');
@@ -15,18 +24,74 @@ export function mountLogin({container,signal,onLogin}){
  button(container,'Về đăng nhập',()=>draw());notice.focus();
  };
  const draw=(mode='login')=>{container.replaceChildren();const register=mode==='register',login=mode==='login';
- heading(container,({login:'Đăng nhập UniLib',register:'Đăng ký tài khoản',forgot:'Quên mật khẩu',resend:'Gửi lại email xác thực'})[mode]);
+ heading(container,({login:'Đăng nhập',register:'Đăng ký tài khoản',forgot:'Quên mật khẩu',resend:'Gửi lại email xác thực'})[mode]);
  const fields=register?[field('ho_ten','Họ tên'),field('email','Email','email'),field('password','Mật khẩu (8 ký tự trở lên)','password'),field('confirm_password','Nhập lại mật khẩu','password')]:login?[field('identifier','Email hoặc MSSV'),field('password','Mật khẩu','password')]:[field('email','Email đã đăng ký','email')];
- form(container,fields,{},async d=>{
+ const authForm=form(container,fields,{},async d=>{
  if(register&&d.password!==d.confirm_password)throw new Error('Mật khẩu xác nhận không khớp.');
  const endpoint=({login:'login',register:'register',forgot:'forgot-password',resend:'resend-verification'})[mode];
- const result=await request('/accounts/'+endpoint,{method:'POST',body:d,signal});if(signal.aborted)return;
+ let result;
+ try {
+   result=await request('/accounts/'+endpoint,{method:'POST',body:d,signal});
+ } catch(error) {
+   if(signal.aborted)return;
+   if(login && error.code==='LOGIN_FAILED'){
+     const identifier=authForm.elements.namedItem('identifier');
+     identifier.setAttribute('aria-invalid','true');
+     identifier.setAttribute('aria-describedby','login-credential-error');
+     authForm.querySelector('#login-credential-error').textContent=error.message;
+     return;
+   }
+   throw error;
+ }
+ if(signal.aborted)return;
  if(login){setCsrfToken(result.data.csrf_token);await refreshSession();if(!signal.aborted)onLogin();return;}
  if(register){registered(d.email,result.data);return;}
  draw(mode);message(result.data.message);
  },login?'Đăng nhập':register?'Đăng ký và gửi email':'Gửi liên kết');
+ if(login){
+   const identifier=authForm.elements.namedItem('identifier');
+   const error=document.createElement('p');
+   error.id='login-credential-error';
+   error.setAttribute('role','alert');
+   identifier.closest('label').after(error);
+   const clearError=()=>{
+     error.textContent='';
+     identifier.removeAttribute('aria-invalid');
+     identifier.removeAttribute('aria-describedby');
+   };
+   authForm.addEventListener('input',clearError);
+   authForm.addEventListener('submit',clearError,true);
+ }
+ for (const input of container.querySelectorAll('input[type="password"]')) {
+   const label = input.closest('label');
+   const row = document.createElement('div');
+   row.className = 'auth-password';
+   label.before(row);
+   row.append(label);
+   const toggle = document.createElement('button');
+   toggle.type = 'button';
+   toggle.className = 'auth-visibility';
+   const update = () => {
+     const hidden = input.type === 'password';
+     toggle.textContent = hidden ? 'Hiện' : 'Ẩn';
+     toggle.setAttribute('aria-label', (hidden ? 'Hiện ' : 'Ẩn ') + label.textContent.toLocaleLowerCase('vi'));
+   };
+   toggle.onclick = () => {
+     input.type = input.type === 'password' ? 'text' : 'password';
+     update();
+   };
+   update();
+   row.append(toggle);
+ }
  if(!login)button(container,'Về đăng nhập',()=>draw());
- if(login){button(container,'Đăng ký',()=>draw('register'));button(container,'Quên mật khẩu',()=>draw('forgot'));button(container,'Gửi lại email xác thực',()=>draw('resend'));button(container,'Đọc eBook công khai',()=>{location.hash='/public-ebooks';});}
+ if(login){
+   const prompt=document.createElement('p');
+   prompt.className='auth-register-prompt';
+   prompt.append('Bạn chưa có tài khoản? Đăng ký ');
+   button(prompt,'tại đây',()=>draw('register'));
+   prompt.append('.');
+   container.append(prompt);
+ }
  };draw();
 }
 export function mountEmailAction({container,signal,action,token}){

@@ -1,0 +1,45 @@
+.login-page:has(> .auth-card) {
+  min-height: 100dvh;
+  display: grid;
+  place-items: center;
+  padding: 24px 16px;
+  background: linear-gradient(130deg, #dcefe7, #f5f8f7 55%, #e5f2ed);
+}
+.auth-card {
+  width: min(100%, 416px);
+  padding: clamp(22px, 5vw, 38px);
+  border: 1px solid #d5e7df;
+  border-radius: 28px;
+  background: linear-gradient(155deg, #e9faf2, white 32%, white 88%, #eff8f3);
+  box-shadow: 0 18px 50px #123d3314;
+}
+.auth-brand { display: grid; justify-items: center; gap: 4px; margin-bottom: 28px; color: #386052; }
+.auth-mark { display: grid; place-items: center; width: 52px; height: 52px; border-radius: 16px; background: linear-gradient(140deg,#23785f,#123d33); color: white; font-size: 32px; }
+.auth-brand strong { font-size: 26px; color: #16352f; }
+.auth-brand > span:last-child { font-size: 13px; }
+.auth-body { text-align: center; }
+.auth-body h2 { text-align: left; margin: 0 0 18px; font-size: 22px; }
+.auth-body .panel { margin: 0; padding: 0; border: 0; box-shadow: none; background: transparent; text-align: left; }
+.auth-body .field { margin: 0 0 14px; font-size: 14px; }
+.auth-body .input { width: 100%; height: 46px; border-radius: 12px; }
+.auth-password { position: relative; }
+.auth-password .input { padding-right: 68px; }
+.auth-visibility { position: absolute; bottom: 4px; right: 5px; height: 38px; padding: 0 12px; color: #17684f; background: transparent; border: 0; border-radius: 8px; cursor: pointer; font-weight: 700; }
+.auth-body [role=alert]:empty { display: none; }
+.auth-body form > .btn { width: 100%; margin: 4px 0 14px; min-height: 44px; }
+.auth-body > .btn.outline { padding: 7px 8px; border: 0; background: transparent; font-size: 13px; }
+.auth-body > .btn.outline:hover, .auth-visibility:hover { text-decoration: underline; }
+.auth-register-prompt { margin: 4px 0 0; font-size: 14px; }
+.auth-register-prompt .btn.outline { display: inline; min-height: 0; padding: 0; border: 0; background: transparent; color: #17684f; font-size: inherit; text-decoration: underline; cursor: pointer; }
+.auth-body .input[aria-invalid="true"] { border: 1px solid #c32235; }
+.auth-body .field:has(.input[aria-invalid="true"]) { color: #b51e30; }
+#login-credential-error:not(:empty) {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  margin: -7px 0 14px;
+  color: #b51e30;
+  font-size: 13px;
+  line-height: 1.45;
+}
+#login-credential-error:not(:empty)::before { content: 'ⓘ'; }

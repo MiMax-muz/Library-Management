@@ -17,6 +17,10 @@ let activeController, cleanup, shellMounted = false;
 async function navigate() {
   activeController?.abort(); cleanup?.(); cleanup = null;
   const controller = new AbortController(); activeController = controller;
+  let activeLayout = {mountLayout, updateMenu, setPageTitle}, activeRoutes = routesFor;
+  const role = sessionUser()?.role;
+  const staff = role === 'admin' || role === 'librarian';
+  document.querySelectorAll('link[data-admin-style]').forEach(link => { link.disabled = !staff; });
   if(emailAction){shellMounted=false;root.className='login-page';mountEmailAction({container:root,signal:controller.signal,...emailAction});return;}
   if (!sessionUser()) {
     if(location.hash==='#/public-ebooks'){shellMounted=false;root.className='login-page';try{await publicEbooks({container:root,signal:controller.signal});}catch(e){if(!controller.signal.aborted)showState(root,e.message);}return;}
@@ -29,10 +33,24 @@ async function navigate() {
     } });
     return;
   }
-  const routes = [{ path: '/', title: 'Trang chủ', icon: '◫', mount: mountHome }, ...routesFor(sessionUser().role)];
+  if (staff) {
+    const [layout, router] = await Promise.all([
+      import('./admin/shared/layout.js'), import('./admin/shared/app-routes.js?v=staff-1')
+    ]);
+    if (controller.signal.aborted) return;
+    activeLayout = layout;
+    activeRoutes = router.routesFor;
+  }
+  const routes = activeRoutes(sessionUser().role);
+  if (!staff) routes.unshift({ path: '/', title: 'Trang chủ', icon: '◫', mount: mountHome });
   if (!shellMounted) {
     root.className = '';
-    mountLayout(root); shellMounted = true;
+    activeLayout.mountLayout(root);
+    if (role === 'librarian') {
+      const brand = root.querySelector('.header-brand');
+      brand.href = '#/loans';
+      brand.setAttribute('aria-label', 'UniLib — Quản lý sách mượn');
+    } shellMounted = true;
   }
   document.getElementById('session-label').textContent = sessionUser().name;
   document.getElementById('avatar-initial').textContent=sessionUser().name.slice(0,1).toLocaleUpperCase('vi');
@@ -41,7 +59,10 @@ async function navigate() {
   const container = document.getElementById('app-content');
   let path = location.hash.slice(1) || '/';
   if (path.startsWith('/week1/')) { path = path.replace('/week1/', '/'); history.replaceState(null, '', '#' + path); }
-  if (path === '/login') { path = '/'; history.replaceState(null, '', '#/'); }
+  if (path === '/login' || (staff && path === '/')) {
+    path = role === 'librarian' ? '/loans' : staff ? '/books' : '/';
+    history.replaceState(null, '', '#' + path);
+  }
   let params = {}, selected;
   for (const route of routes) {
     const expected = route.path.split('/'), actual = path.split('/');
@@ -49,9 +70,9 @@ async function navigate() {
     const values = {};
     if (expected.every((part, i) => { if (part.startsWith(':')) { try { values[part.slice(1)] = decodeURIComponent(actual[i]); } catch { return false; } return actual[i] !== ''; } return part === actual[i]; })) { selected = route; params = values; break; }
   }
-  updateMenu(routes, canAccess, path);
-  setPageTitle(selected?.title || 'Không tìm thấy trang');
-  if (!selected) return showState(container, 'Trang không tồn tại. Chọn Trang chủ để quay lại.');
+  activeLayout.updateMenu(routes, canAccess, path);
+  activeLayout.setPageTitle(selected?.title || 'Không tìm thấy trang');
+  if (!selected) return showState(container, 'Trang không tồn tại. Chọn một mục trong menu để tiếp tục.');
   if (!canAccess(selected.roles)) return showState(container, 'Vui lòng đăng nhập bằng tài khoản có quyền truy cập.', 'status-error');
   showState(container, 'Đang tải…');
   try {

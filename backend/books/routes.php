@@ -3,7 +3,7 @@ declare(strict_types=1);
 require_once __DIR__.'/BookService.php';
 return static function(Router $r,array $c): void {
  $db=function(bool $write=false)use($c){$p=Database::connection($c['db']);Auth::requireRoles($p,$write?['admin','librarian']:[]);return $p;};
- $r->add('GET','/api/books',function()use($db){Response::json((new BookService($db()))->listing($_GET));});
+ $r->add('GET','/api/books',function()use($db){$p=$db();$reader=Auth::user($p)['vai_tro']==='user';Response::json((new BookService($p))->listing($_GET,$reader));});
  $r->add('GET','/api/books/:id',function($a)use($db){Response::json((new BookService($db()))->detail(Input::id($a['id'])));});
  $r->add('POST','/api/books',function()use($db){Response::json((new BookService($db(true)))->save(Input::body()),201);});
  $r->add('PUT','/api/books/:id',function($a)use($db){Response::json((new BookService($db(true)))->save(Input::body(),Input::id($a['id'])));});

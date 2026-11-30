@@ -3,8 +3,16 @@ declare(strict_types=1);
 if (PHP_SAPI !== 'cli') exit;
 $config = require __DIR__.'/../backend/bootstrap.php';
 $db = Database::connection($config['db']);
-$count = Input::transaction($db, function () use ($db) {
-    $books = $db->query('SELECT s.*,t.ten_the_loai FROM sach s JOIN the_loai t USING(the_loai_id) FOR UPDATE')->fetchAll();
+$samplesOnly = in_array('--samples', $argv, true);
+$count = Input::transaction($db, function () use ($db,$samplesOnly) {
+    $samples = [
+        'UL-NOTE'=>['Kỹ năng học tập','Tự nhớ trước khi xem lại','Bài thực hành','Tự kiểm tra trí nhớ bằng ba ý chính, đối chiếu với bài đọc và ôn lại bằng câu hỏi.'],
+        'UL-MAP'=>['Đọc bản đồ','Tỉ lệ và khoảng cách','Bài thực hành','Quy đổi khoảng cách theo tỉ lệ bản đồ và so sánh chiều dài tuyến đường với khoảng cách đường thẳng.'],
+        'UL-DATA'=>['Phân tích dữ liệu','Từ bảng số liệu đến câu hỏi','Bài thực hành','Dùng số lượt mượn sách để tính tổng, trung bình và so sánh với trung vị.'],
+    ];
+    $codes = [...array_keys($samples),'DEMO-001','DEMO-013','DEMO-019'];
+    $where = $samplesOnly ? ' WHERE s.ma_sach IN (?,?,?,?,?,?)' : '';
+    $books = Input::query($db,'SELECT s.*,t.ten_the_loai FROM sach s JOIN the_loai t USING(the_loai_id)'.$where.' FOR UPDATE',$samplesOnly ? $codes : [])->fetchAll();
     $count = 0;
     foreach ($books as $book) {
         $title = $book['ten_sach'];
@@ -26,6 +34,30 @@ $count = Input::transaction($db, function () use ($db) {
             'table_of_contents'=>"1. {$chapters[0]}\n2. {$chapters[1]}\n3. {$chapters[2]}",
             'mo_ta'=>"Trong “{$title}”, người đọc lần lượt khám phá ba phần: ".implode(', ', $chapters).'. Nội dung minh họa của UniLib.'
         ];
+        $code = $book['ma_sach'];
+        if (isset($samples[$code])) {
+            [$subject,$first,$second,$summary] = $samples[$code];
+            $values = array_merge($values, [
+                'subtitle'=>'Cẩm nang thực hành UniLib', 'subjects'=>$subject,
+                'tags'=>"$subject, thực hành", 'mo_ta'=>$summary,
+                'table_of_contents'=>"1. $first\n2. $second", 'nam_xuat_ban'=>2026,
+                'cover_path'=>'/assets/covers/'.strtolower($code).'.svg',
+            ]);
+        }
+        if (in_array($code,$codes,true)) {
+            Input::query($db,'INSERT IGNORE INTO nha_xuat_ban(ten_nha_xuat_ban) VALUES (?)',['UniLib - nhà xuất bản mẫu']);
+            $values['nha_xuat_ban_id']=Input::query($db,'SELECT nha_xuat_ban_id FROM nha_xuat_ban WHERE ten_nha_xuat_ban=?',['UniLib - nhà xuất bản mẫu'])->fetchColumn();
+            $values['cover_path'] ??= '/assets/covers/'.strtolower($code).'.svg';
+            if (!Input::query($db,'SELECT 1 FROM sach_tac_gia WHERE sach_id=?',[$book['sach_id']])->fetchColumn()) {
+                $name='Nhóm biên soạn UniLib (dữ liệu mẫu)';
+                $author=Input::query($db,'SELECT tac_gia_id FROM tac_gia WHERE ho_ten=? LIMIT 1',[$name])->fetchColumn();
+                if (!$author) {
+                    Input::query($db,'INSERT INTO tac_gia(ho_ten) VALUES (?)',[$name]);
+                    $author=$db->lastInsertId();
+                }
+                Input::query($db,'INSERT INTO sach_tac_gia(sach_id,tac_gia_id) VALUES (?,?)',[$book['sach_id'],$author]);
+            }
+        }
         $changes = [];
         foreach ($values as $key=>$value) {
             if (($key==="mo_ta" && str_starts_with((string)$book[$key],"Trong ".chr(226).chr(128).chr(156).", người đọc")) || trim((string)$book[$key]) === '' || ($key==='mo_ta' && str_starts_with((string)$book[$key],'Sách và bìa minh họa do UniLib tạo để kiểm thử.'))) $changes[$key]=$value;
