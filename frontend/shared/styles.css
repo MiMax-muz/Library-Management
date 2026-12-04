@@ -641,3 +641,5 @@ button:disabled { opacity: .55; cursor: not-allowed; }
   .sidebar.is-open .nav { justify-content: flex-start; }
   .sidebar.is-open .nav-label, .sidebar.is-open .nav-title, .sidebar.is-open .role { display: block; }
 }
+
+.table-wrap td.loan-overdue { color: #a32222; font-weight: 700; }

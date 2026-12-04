@@ -5,8 +5,8 @@ require_once __DIR__.'/../settings/SettingsService.php';
 require_once __DIR__.'/../notifications/NotificationService.php';
 final class EbookService {
  public function __construct(private PDO $db){}
- public function catalog(array $u):array{
-  return Input::query($this->db,"SELECT e.*,s.ten_sach,s.ma_sach,(SELECT MAX(file_version) FROM ebook_file f WHERE f.ebook_id=e.ebook_id) latest_version,(SELECT f.ebook_file_id FROM ebook_file f WHERE f.ebook_id=e.ebook_id ORDER BY f.file_version DESC LIMIT 1) latest_file_id,a.expires_at,a.revoked_at FROM ebook e JOIN sach s USING(sach_id) LEFT JOIN ebook_access a ON a.ebook_id=e.ebook_id AND a.tai_khoan_id=?".(!in_array($u['vai_tro'],['admin','librarian'],true)?' WHERE e.active=1 AND s.dang_luu_hanh=1':'').' ORDER BY e.ebook_id DESC',[$u['tai_khoan_id']])->fetchAll();
+ public function catalog(array $u,bool $activeOnly=false):array{
+  return Input::query($this->db,"SELECT e.*,s.ten_sach,s.ma_sach,(SELECT MAX(file_version) FROM ebook_file f WHERE f.ebook_id=e.ebook_id) latest_version,(SELECT f.ebook_file_id FROM ebook_file f WHERE f.ebook_id=e.ebook_id ORDER BY f.file_version DESC LIMIT 1) latest_file_id,a.expires_at,a.revoked_at FROM ebook e JOIN sach s USING(sach_id) LEFT JOIN ebook_access a ON a.ebook_id=e.ebook_id AND a.tai_khoan_id=?".($activeOnly || !in_array($u['vai_tro'],['admin','librarian'],true)?' WHERE e.active=1 AND s.dang_luu_hanh=1':'').' ORDER BY e.ebook_id DESC',[$u['tai_khoan_id']])->fetchAll();
  }
  public function detail(int $id,array $u):array{
   $e=Input::query($this->db,'SELECT e.*,s.ten_sach,s.dang_luu_hanh book_active FROM ebook e JOIN sach s USING(sach_id) WHERE ebook_id=?',[$id])->fetch();if(!$e||(!in_array($u['vai_tro'],['admin','librarian'],true)&&(!$e['active']||!$e['book_active'])))throw new ApiException(404,'NOT_FOUND','Không có eBook.');
@@ -15,7 +15,9 @@ final class EbookService {
   $e['can_read']=in_array($u['vai_tro'],['admin','librarian'],true)||$e['access_mode']==='public'||(bool)Input::query($this->db,'SELECT 1 FROM ebook_access WHERE ebook_id=? AND tai_khoan_id=? AND revoked_at IS NULL AND expires_at>UTC_TIMESTAMP()',[$id,$u['tai_khoan_id']])->fetch();return $e;
  }
  public function permittedFile(int $file,array $u):array{
-  $f=Input::query($this->db,'SELECT * FROM ebook_file WHERE ebook_file_id=?',[$file])->fetch();if(!$f)throw new ApiException(404,'NOT_FOUND','Không có phiên bản PDF.');$e=$this->detail((int)$f['ebook_id'],$u);if(!$e['can_read'])throw new ApiException(403,'EBOOK_ACCESS_REQUIRED','Cần mượn eBook; quyền đọc đã hết hạn hoặc bị thu hồi.');return $f;
+  $f=Input::query($this->db,'SELECT * FROM ebook_file WHERE ebook_file_id=?',[$file])->fetch();if(!$f)throw new ApiException(404,'NOT_FOUND','Không có phiên bản PDF.');$e=$this->detail((int)$f['ebook_id'],$u);if(!$e['can_read'])throw new ApiException(403,'EBOOK_ACCESS_REQUIRED','Cần mượn eBook; quyền đọc đã hết hạn hoặc bị thu hồi.');$f['allow_download']=$e['allow_download']??0;
+  $f['watermark_enabled']=$e['watermark_enabled']??1;
+  return $f;
  }
  public function save(array $d,?int $id=null):array{
   $book=Input::id($d['sach_id']??null);$mode=$d['access_mode']??'restricted';if(!in_array($mode,['public','restricted'],true))throw new ApiException(422,'INVALID_MODE','Quyền đọc không hợp lệ.');$active=filter_var($d['active']??1,FILTER_VALIDATE_INT);if(!in_array($active,[0,1],true))throw new ApiException(422,'INVALID_ACTIVE','Trạng thái không hợp lệ.');
@@ -46,8 +48,4 @@ final class EbookService {
   });
  }
  public function revoke(int $id,int $account):void{Input::query($this->db,'UPDATE ebook_access SET revoked_at=UTC_TIMESTAMP() WHERE ebook_id=? AND tai_khoan_id=? AND revoked_at IS NULL',[$id,$account]);Input::audit($this->db,'ebook.revoke',"$id:$account");}
- public function stream(int $file,array $u):void{
-  $f=$this->permittedFile($file,$u);$path=__DIR__.'/../storage/ebooks/'.$f['storage_key'];if(!preg_match('/^[a-f0-9]{48}\.pdf$/D',$f['storage_key'])||!is_file($path))throw new ApiException(404,'PDF_MISSING','Không tìm thấy tệp PDF.');
-  header('Content-Type: application/pdf');header('Content-Disposition: inline; filename="ebook-'.$f['ebook_id'].'-v'.$f['file_version'].'.pdf"');header('Cache-Control: private, no-store');header('X-Content-Type-Options: nosniff');header('Content-Length: '.filesize($path));session_write_close();readfile($path);
- }
 }

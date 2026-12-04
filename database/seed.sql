@@ -18,7 +18,7 @@ INSERT INTO cau_hinh (khoa,gia_tri,mo_ta) VALUES
 ('renewal_limit','2','Số lần gia hạn tối đa'),
 ('renewal_days','7','Số ngày thêm tối đa/lần'),
 ('renewal_overdue_days','1','Quá hạn tối đa được xét gia hạn'),
-('overdue_daily_vnd','2000','Phạt VNĐ/cuốn/ngày'),
+('overdue_daily_vnd','5000','Phạt VNĐ/cuốn/ngày'),
 ('ebook_per_request','3','eBook tối đa/lần'),
 ('ebook_days','14','Thời hạn quyền eBook'),
 ('damage_surcharge',NULL,'Chờ chốt phụ phí mất/hỏng'),

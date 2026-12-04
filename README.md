@@ -106,6 +106,12 @@ $env:SESSION_SECURE='0'
 & C:/xampp/php/php.exe database/migrations/006_book_covers.php
 & C:/xampp/php/php.exe database/migrations/007_week5_payments.php
 & C:/xampp/php/php.exe database/migrations/008_book_details.php
+& C:/xampp/php/php.exe database/migrations/009_payment_method.php
+& C:/xampp/php/php.exe database/migrations/010_book_history.php
+& C:/xampp/php/php.exe database/migrations/011_personal_shelves.php
+& C:/xampp/php/php.exe database/migrations/012_overdue_receipts.php
+& C:/xampp/php/php.exe database/migrations/013_counter_returns.php
+& C:/xampp/php/php.exe database/migrations/014_ebook_protection.php
 ```
 
 PHP không tự đọc `.env`; `.env.example` chỉ là danh sách biến cần đặt. Kiểm tra từng migration thành công trước khi tiếp tục. Với database cũ, chỉ chạy migration, không nhập lại schema/seed. Nếu dùng database/cổng cũ từ bản chạy trước, đặt đúng DB_NAME/DB_PORT, không đổi tên hay xóa database để cài lại.
@@ -221,3 +227,6 @@ Tìm `DEMO-` trong Sách/kho hoặc Tra cứu sách để xem bộ mẫu. Bìa l
 ```
 
 Công cụ chỉ thêm đầu sách mẫu chưa tồn tại, không ghi đè thông tin/trạng thái đã dùng để kiểm thử và không tạo trùng khi chạy lại. Không tự tạo hồ sơ, thẻ hay phiếu mượn; hãy thực hiện các bước đó trên giao diện.
+### Trình đọc Ebook
+
+Máy chủ cần Poppler (`pdfinfo`, `pdftoppm`) và PHP GD để hiển thị trang có dấu nhận diện. Đặt thư mục chứa hai chương trình Poppler vào PATH hoặc biến môi trường POPPLER_BIN trước khi chạy MO_APP.ps1. Script bật GD cho PHP của XAMPP. Trong Quản lý sách mượn → Ebook → Chi tiết, nhân viên có thể cấp quyền tải PDF cho người có quyền đọc đầu sách đó và chọn hiển thị dấu nhận diện trên từng trang. Mặc định tắt tải PDF và bật dấu nhận diện.

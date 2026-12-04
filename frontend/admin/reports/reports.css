@@ -6,7 +6,7 @@
 .reports-page button:focus-visible,.reports-page input:focus-visible { outline:3px solid #79bd92;outline-offset:2px; }
 .reports-heading { display:flex;align-items:flex-start;justify-content:space-between;gap:20px;margin:3px 0 23px; }
 .reports-eyebrow { margin:0 0 8px;color:#429662;font-size:10px;font-weight:800;letter-spacing:1.5px; }
-.reports-heading h1 { margin:0 0 7px;font:800 29px Manrope,sans-serif;letter-spacing:-.7px; }
+.reports-heading h1 { margin:0;font:800 29px Manrope,sans-serif;letter-spacing:-.7px; }
 .reports-heading div>p:last-child { margin:0;color:#829488;font-size:13px;line-height:1.5; }
 .reports-button { display:inline-flex;justify-content:center;align-items:center;gap:7px;min-height:39px;border-radius:8px;padding:8px 15px;font-size:12px;font-weight:800;white-space:nowrap;transition:background .15s,border-color .15s; }
 .reports-button:disabled { opacity:.55;cursor:not-allowed; }
@@ -20,8 +20,8 @@
 .reports-range-title strong,.reports-range-title small { display:block; }
 .reports-range-title strong { font-size:13px; }
 .reports-range-title small { margin-top:3px;color:#91a296;font-size:10px; }
-.reports-range-card label { display:block;color:#5c7462;font-size:10px;font-weight:800; }
-.reports-range-card input { display:block;width:100%;height:39px;margin-top:6px;padding:0 11px;border:1px solid #dbe6dd;border-radius:8px;background:#fff;color:#294335;font-size:12px; }
+.reports-range-card label, .reports-date-filter label { display:block;color:#5c7462;font-size:10px;font-weight:800; }
+.reports-range-card input, .reports-date-filter input { display:block;width:100%;height:39px;margin-top:6px;padding:0 11px;border:1px solid #dbe6dd;border-radius:8px;background:#fff;color:#294335;font-size:12px; }
 .reports-range-dash { align-self:center;padding-top:13px;color:#9cac9e; }
 .reports-range-help { grid-column:1/-1;margin:2px 0 0;color:#8b9c90;font-size:10px;line-height:1.5; }
 .reports-form-error { grid-column:1/-1;margin:0;color:#b33131;font-size:12px; }
@@ -108,3 +108,27 @@
 @media(max-width:1100px) { .reports-range-card { grid-template-columns:1fr 1fr 14px 1fr; }.reports-range-title { grid-column:1/-1; }.reports-range-card>.reports-button { grid-column:1/-1; }.reports-stats { grid-template-columns:repeat(2,minmax(0,1fr)); } }
 @media(max-width:760px) { .reports-heading h1 { font-size:24px; }.reports-grid,.reports-finance-grid,.reports-policy-grid { grid-template-columns:1fr; }.reports-field-grid { grid-template-columns:repeat(3,minmax(0,1fr)); } }
 @media(max-width:550px) { .reports-heading { flex-direction:column; }.reports-range-card { grid-template-columns:1fr 1fr; }.reports-range-title { grid-column:1/-1; }.reports-range-dash { display:none; }.reports-range-card>.reports-button { grid-column:1/-1; }.reports-stats { gap:9px; }.reports-stat { min-height:132px;padding:11px; }.reports-stat strong { font-size:19px; }.reports-tabs { gap:15px; }.reports-card { padding:17px; }.reports-card-total { position:static;display:inline-block;margin:-5px 0 14px; }.reports-finance-numbers { grid-template-columns:1fr; }.reports-field-grid { grid-template-columns:repeat(2,minmax(0,1fr)); } }
+
+.reports-export-footer { display: flex; justify-content: flex-end; margin-top: 24px; }
+.reports-page .reports-stat { min-height: 0; padding-block: 12px; }
+
+.reports-filter-heading { align-items: center; flex-wrap: wrap; }
+.reports-date-filter { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)) auto; align-items: end; gap: 8px 12px; }
+.reports-date-filter input { min-width: 0; box-sizing: border-box; }
+@media (max-width: 550px) {
+  .reports-filter-heading { align-items: stretch; }
+  .reports-date-filter { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .reports-date-filter button { grid-column: 1 / -1; }
+}
+
+.content.circulation-content > .eyebrow,
+.content.circulation-content > .sub { display:none; }
+.content.circulation-content > #page-title { margin:0 0 16px; }
+.circulation-report { display:grid; gap:20px; }
+.circulation-report > .reports-range-card {
+  grid-template-columns:repeat(2,minmax(0,1fr)) max-content;
+}
+.circulation-report .btn { white-space:nowrap; }
+@media(max-width:600px) {
+  .circulation-report > .reports-range-card { grid-template-columns:minmax(0,1fr); }
+}

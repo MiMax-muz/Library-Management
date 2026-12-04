@@ -37,9 +37,9 @@ return static function(Router $r,array $c):void{
  $r->add('GET','/api/book-history',function()use($ctx){
   [$p,$u]=$ctx();$id=$u['tai_khoan_id'];
   $viewed=Input::query($p,'SELECT s.sach_id,s.ten_sach,v.viewed_at FROM book_view v JOIN sach s USING(sach_id) WHERE v.tai_khoan_id=? ORDER BY v.viewed_at DESC,s.sach_id DESC',[$id])->fetchAll();
-  $borrowed=Input::query($p,"SELECT s.sach_id,s.ten_sach,b.ma_ban_sach AS copy_code,l.handed_over_at AS borrowed_at,'Bản in' AS kind
+  $borrowed=Input::query($p,"SELECT s.sach_id,s.ten_sach,b.ma_ban_sach AS copy_code,l.handed_over_at AS borrowed_at,'Bản in' AS kind,i.status,i.due_date
    FROM loan_item i JOIN ban_sach b USING(ban_sach_id) JOIN sach s USING(sach_id) JOIN loan l USING(loan_id) JOIN borrow_request r USING(request_id) JOIN doc_gia d USING(doc_gia_id) WHERE d.tai_khoan_id=?
-   UNION ALL SELECT s.sach_id,s.ten_sach,NULL,r.reviewed_at,'eBook' FROM ebook_request r JOIN ebook e USING(ebook_id) JOIN sach s USING(sach_id)
+   UNION ALL SELECT s.sach_id,s.ten_sach,NULL,r.reviewed_at,'eBook',NULL,NULL FROM ebook_request r JOIN ebook e USING(ebook_id) JOIN sach s USING(sach_id)
    WHERE r.tai_khoan_id=? AND r.status='approved' ORDER BY borrowed_at DESC",[$id,$id])->fetchAll();
   Response::json(['viewed'=>$viewed,'borrowed'=>$borrowed]);
  }); $r->add('GET','/api/bookshelf',function()use($ctx){[$p,$u,$s]=$ctx();Response::json(Input::query($p,'SELECT b.*,s.ten_sach,a.expires_at,a.revoked_at FROM bookshelf_entry b JOIN ebook e USING(ebook_id) JOIN sach s USING(sach_id) LEFT JOIN ebook_access a ON a.ebook_id=b.ebook_id AND a.tai_khoan_id=b.tai_khoan_id WHERE b.tai_khoan_id=? ORDER BY b.updated_at DESC',[$u['tai_khoan_id']])->fetchAll());});

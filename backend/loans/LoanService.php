@@ -33,7 +33,18 @@ final class LoanService {
   if(isset($filter['reader_id'])){$where[]='d.doc_gia_id=?';$args[]=Input::id($filter['reader_id']);}
   $state=$filter['status']??'all';if($state==='overdue'){$where[]="i.status='borrowed' AND i.due_date<?";$args[]=$this->today();}elseif($state!=='all'){if(!in_array($state,['borrowed','returned','lost','damaged'],true))throw new ApiException(422,'INVALID_STATUS','Trạng thái không hợp lệ.');$where[]='i.status=?';$args[]=$state;}
   foreach(['from'=>'>=','to'=>'<='] as $key=>$op)if(!empty($filter[$key])){$date=Input::text($filter,$key,10);Input::date($date);$where[]="DATE(DATE_ADD(l.handed_over_at,INTERVAL 7 HOUR)) $op ?";$args[]=$date;}
-  return Input::query($this->db,"SELECT i.*,l.handed_over_at,r.request_id,d.doc_gia_id,d.ho_ten,d.tai_khoan_id,b.ma_ban_sach,s.ten_sach,s.gia_bia, f.total fine_total,(SELECT renewal_id FROM renewal_request z WHERE z.loan_item_id=i.loan_item_id AND z.status='pending') pending_renewal FROM loan_item i JOIN loan l USING(loan_id) JOIN borrow_request r USING(request_id) JOIN doc_gia d USING(doc_gia_id) JOIN ban_sach b USING(ban_sach_id) JOIN sach s USING(sach_id) LEFT JOIN fine_record f USING(loan_item_id)".($where?' WHERE '.implode(' AND ',$where):'').' ORDER BY i.loan_item_id DESC',$args)->fetchAll();
+  $rows=Input::query($this->db,"SELECT i.*,l.handed_over_at,r.request_id,d.doc_gia_id,d.ho_ten,d.tai_khoan_id,b.ma_ban_sach,s.ten_sach,s.gia_bia, f.total fine_total,(SELECT MAX(a.paid_through) FROM fine_record a WHERE a.loan_item_id=i.loan_item_id) paid_through,(SELECT renewal_id FROM renewal_request z WHERE z.loan_item_id=i.loan_item_id AND z.status='pending') pending_renewal FROM loan_item i JOIN loan l USING(loan_id) JOIN borrow_request r USING(request_id) JOIN doc_gia d USING(doc_gia_id) JOIN ban_sach b USING(ban_sach_id) JOIN sach s USING(sach_id) LEFT JOIN fine_record f ON f.loan_item_id=i.loan_item_id AND f.paid_through=''".($where?' WHERE '.implode(' AND ',$where):'').' ORDER BY i.loan_item_id DESC',$args)->fetchAll();
+  if ($state==='overdue') {
+   $policy=(new SettingsService($this->db))->values();
+   foreach ($rows as &$item) {
+    $fee=FineService::calculate(['due_date'=>$item['due_date'],'return_date'=>$this->today(),'count'=>1],$policy);
+    $item['overdue_days']=$fee['days'];
+    $item['fee_date']=$this->today();
+    $item['accrued_fee']=FineService::calculate(['due_date'=>max($item['due_date'],$item['paid_through']??''),'return_date'=>$item['fee_date']],$policy)['overdue'];
+   }
+   unset($item);
+  }
+  return $rows;
  }
  public function request(array $d,array $actor):array{
   $ids=$d['copy_ids']??null;if(!is_array($ids)||!$ids||count($ids)>50)throw new ApiException(422,'INVALID_COPIES','Chọn ít nhất một bản sách.');$ids=array_map([Input::class,'id'],$ids);if(count(array_unique($ids))!==count($ids))throw new ApiException(422,'DUPLICATE_COPY','Không chọn trùng bản sách.');sort($ids);
@@ -83,18 +94,22 @@ final class LoanService {
    Input::audit($this->db,'loan.'.$action,(string)$id);return ['saved'=>true];
   });
  }
+ private function paidThrough(int $id):string{
+  return (string)Input::query($this->db,"SELECT paid_through FROM fine_record WHERE loan_item_id=? ORDER BY paid_through DESC LIMIT 1 FOR UPDATE",[$id])->fetchColumn();
+ }
  public function returnItem(int $id,array $d,array $actor):array{
   return Input::transaction($this->db,function()use($id,$d,$actor){
    $o=$this->owner($id,true);$this->lockReader((int)$o['tai_khoan_id']);$i=Input::query($this->db,'SELECT * FROM loan_item WHERE loan_item_id=? FOR UPDATE',[$id])->fetch();
    if($i['status']!=='borrowed')return ['saved'=>true,'already_done'=>true];
    $v=$d['violation']??'overdue';if(!in_array($v,['overdue','lost','damaged','repair'],true))throw new ApiException(422,'INVALID_VIOLATION','Vi phạm không hợp lệ.');
    $b=Input::query($this->db,'SELECT b.*,s.gia_bia FROM ban_sach b JOIN sach s USING(sach_id) WHERE ban_sach_id=? FOR UPDATE',[$i['ban_sach_id']])->fetch();
-   $p=(new SettingsService($this->db))->values();$calc=FineService::calculate(['due_date'=>$i['due_date'],'return_date'=>$this->today(),'count'=>1,'violation'=>$v,'cover_price'=>$b['gia_bia'],'repair_cost'=>$d['repair_cost']??null,'repair_evidence'=>$d['repair_evidence']??null],$p);$calc['preview_only']=false;
+   $paidThrough=$this->paidThrough($id);
+   $p=(new SettingsService($this->db))->values();$calc=FineService::calculate(['due_date'=>max($i['due_date'],$paidThrough),'return_date'=>$this->today(),'count'=>1,'violation'=>$v,'cover_price'=>$b['gia_bia'],'repair_cost'=>$d['repair_cost']??null,'repair_evidence'=>$d['repair_evidence']??null],$p);$calc['preview_only']=false;
    $calc['basis']=['cover_price'=>$b['gia_bia'],'due_date'=>$i['due_date'],'confirmed_date'=>$this->today(),'repair_cost'=>$d['repair_cost']??null,'repair_evidence'=>$d['repair_evidence']??null];
    $status=match($v){'lost'=>'lost','damaged','repair'=>'damaged',default=>'returned'};
    Input::query($this->db,'UPDATE loan_item SET status=?,returned_at=UTC_TIMESTAMP() WHERE loan_item_id=?',[$status,$id]);
-   Input::query($this->db,'UPDATE ban_sach SET tinh_trang=? WHERE ban_sach_id=?',[$status==='returned'?'available':$status,$i['ban_sach_id']]);
-   Input::query($this->db,'INSERT INTO fine_record(loan_item_id,violation,calculation_json,total,evidence,confirmed_by,created_at) VALUES (?,?,?,?,?,?,UTC_TIMESTAMP())',[$id,$v,json_encode($calc,JSON_THROW_ON_ERROR),$calc['total'],$d['repair_evidence']??null,$actor['tai_khoan_id']]);
+   Input::query($this->db,'UPDATE ban_sach SET tinh_trang=? WHERE ban_sach_id=?',[$status==='returned'?($calc['total']>0?'awaiting_payment':'available'):$status,$i['ban_sach_id']]);
+   if($calc['total']>0 || $paidThrough==='')Input::query($this->db,'INSERT INTO fine_record(loan_item_id,violation,calculation_json,total,evidence,confirmed_by,created_at) VALUES (?,?,?,?,?,?,UTC_TIMESTAMP())',[$id,$v,json_encode($calc,JSON_THROW_ON_ERROR),$calc['total'],$d['repair_evidence']??null,$actor['tai_khoan_id']]);
    Input::query($this->db,"UPDATE renewal_request SET status='rejected',reviewed_by=?,reviewed_at=UTC_TIMESTAMP() WHERE loan_item_id=? AND status='pending'",[$actor['tai_khoan_id'],$id]);
    if(!Input::query($this->db,"SELECT 1 FROM loan_item WHERE loan_id=? AND status='borrowed'",[$i['loan_id']])->fetch())Input::query($this->db,'UPDATE loan SET closed_at=UTC_TIMESTAMP() WHERE loan_id=?',[$i['loan_id']]);
    Input::audit($this->db,'loan.return',(string)$id);return ['saved'=>true,'fine'=>$calc];

@@ -19,7 +19,7 @@ export function updateMenu(routes, canAccess, activePath) {
     const label = document.createElement('span'); label.className = 'nav-label'; label.textContent = route.title;
     a.append(icon, label);
     a.addEventListener('click', () => { document.getElementById('app-sidebar').classList.remove('is-open'); syncNavigationToggle(); });
-    if (route.path === activePath || (route.path === '/accounts' && activePath === '/readers') || (route.path === '/books' && (activePath.startsWith('/books/') || activePath === '/ebooks' || activePath.startsWith('/reader/')))) { a.classList.add('active'); a.setAttribute('aria-current', 'page'); }
+    if (route.path === activePath || (route.path === '/loans' && activePath.startsWith('/loans/')) || (route.path === '/accounts' && activePath === '/readers') || (route.path === '/books' && (activePath.startsWith('/books/') || activePath === '/ebooks' || activePath.startsWith('/reader/')))) { a.classList.add('active'); a.setAttribute('aria-current', 'page'); }
     menu.append(a);
   }
 }

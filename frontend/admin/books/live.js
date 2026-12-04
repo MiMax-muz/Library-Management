@@ -10,8 +10,8 @@ const configs = {
   authors: { title: 'Tác giả', singular: 'tác giả', key: 'tac_gia_id', label: 'ho_ten' },
   publishers: { title: 'Nhà xuất bản', singular: 'nhà xuất bản', key: 'nha_xuat_ban_id', label: 'ten_nha_xuat_ban' },
 };
-const copyLabels = { available: 'Có sẵn', borrowed: 'Đang mượn', damaged: 'Hư hỏng', lost: 'Thất lạc' };
-const filters = { q: '', category: '' };
+const copyLabels = { available: 'Có sẵn', awaiting_payment: 'Chờ thu phí tại quầy', borrowed: 'Đang mượn', damaged: 'Hư hỏng', lost: 'Thất lạc' };
+const filters = { q: '' };
 const safeCover = /^(?:\/assets\/covers\/[a-zA-Z0-9_-]+\.svg|\/api\/books\/covers\/[a-f0-9]{32}\.(?:jpg|png|webp))$/;
 const errorMessage = error => error?.message || 'Không thể hoàn tất thao tác.';
 const findName = (rows, id, key, label) => rows.find(row => Number(row[key]) === Number(id))?.[label] || '—';
@@ -86,9 +86,19 @@ export async function mount({ container, params = {}, signal, view = 'list' }) {
   }
 
   function listHtml() {
-    return `<div class="books-head"><div><p class="books-eyebrow">DANH MỤC VÀ KHO SÁCH</p><h2>Sách / kho</h2><p>Tra cứu sách, quản lý danh mục và theo dõi từng bản sách trong kho.</p></div>${manage ? '<a class="btn" href="#/books/new">＋ Thêm sách</a>' : ''}</div>
-      <section class="books-toolbar"><div class="books-section-head"><h3>Danh mục liên quan</h3>${manage ? `<div class="books-buttons">${Object.entries(configs).map(([type, cfg]) => `<button class="btn outline" type="button" data-catalog="${type}">${cfg.title}</button>`).join('')}</div>` : ''}</div><form id="books-filter" class="books-filter"><label class="books-field">Tìm sách<input class="input" name="q" value="${esc(filters.q)}" placeholder="Tên sách, mã sách hoặc ISBN"></label><label class="books-field">Thể loại<select class="select" name="category">${options(catalog.categories, 'the_loai_id', 'ten_the_loai', filters.category, 'Tất cả thể loại')}</select></label><button class="btn" type="submit">Tìm kiếm</button></form></section>
-      <section class="books-card"><div class="books-section-head"><h3>Danh sách sách</h3><span>${rows.length} đầu sách</span></div>${rows.length ? `<div class="books-table-wrap"><table class="books-table"><thead><tr><th>Sách</th><th>Thể loại</th><th>ISBN</th><th>Bản sách</th><th>Trạng thái</th><th></th></tr></thead><tbody>${pager.slice('books', rows).map(row => { const available = Number(row.available) || 0, total = Number(row.total_copies) || 0; return `<tr><td><div class="books-book-cell">${cover(row)}<div><strong>${esc(row.ten_sach)}</strong><small>${esc(row.ma_sach)}</small></div></div></td><td>${esc(row.ten_the_loai)}</td><td>${esc(row.isbn || '—')}</td><td><b>${available}</b> / ${total} có sẵn</td><td>${available ? pill('available') : '<span class="books-pill amber">Hết bản có sẵn</span>'}</td><td><a class="btn outline books-small" href="#/books/${esc(row.sach_id)}">Chi tiết →</a></td></tr>`; }).join('')}</tbody></table></div>` : '<p class="books-empty">Không có sách phù hợp. Hãy thử từ khóa hoặc thể loại khác.</p>'}</section>`;
+    return `<h1 class="heading books-list-title">Quản lý sách</h1>
+      <section class="books-toolbar">
+      <form id="books-filter" class="books-filter" role="search">
+        <label class="books-field">Tìm sách<input class="input" type="search" name="q" value="${esc(filters.q)}" placeholder="Tên sách, mã sách hoặc ISBN"></label>
+        <button class="btn" type="submit">Tìm kiếm</button>
+      </form>
+      <nav class="books-buttons books-search-actions" aria-label="Quản lý sách">
+        <a class="btn" href="#/books" aria-current="page">Sách</a>
+        <a class="btn outline" href="#/ebooks">Ebook</a>
+        ${manage ? '<a class="btn outline" href="#/books/new">+ Thêm sách</a>' : ''}
+      </nav>
+    </section>
+      <section class="books-card"><div class="books-section-head"><h3>Danh sách sách</h3><span>${rows.length} đầu sách</span></div>${rows.length ? `<div class="books-table-wrap"><table class="books-table"><thead><tr><th>Sách</th><th>Thể loại</th><th>ISBN</th><th>Bản sách</th><th>Trạng thái</th><th></th></tr></thead><tbody>${pager.slice('books', rows).map(row => { const available = Number(row.available) || 0, total = Number(row.total_copies) || 0; return `<tr><td><div class="books-book-cell">${cover(row)}<div><strong>${esc(row.ten_sach)}</strong><small>${esc(row.ma_sach)}</small></div></div></td><td>${esc(row.ten_the_loai)}</td><td>${esc(row.isbn || '—')}</td><td><b>${available}</b> có sẵn / ${total} bản</td><td>${available ? pill('available') : '<span class="books-pill amber">Hết bản có sẵn</span>'}</td><td><a class="btn outline books-small" href="#/books/${esc(row.sach_id)}">Chi tiết →</a></td></tr>`; }).join('')}</tbody></table></div>` : '<p class="books-empty">Không có sách phù hợp. Hãy thử từ khóa khác.</p>'}</section>`;
   }
 
   function formHtml() {
@@ -150,7 +160,7 @@ export async function mount({ container, params = {}, signal, view = 'list' }) {
 
   root.addEventListener('submit', async event => {
     event.preventDefault(); const form = event.target;
-    if (form.id === 'books-filter') await pending(form, async () => { const values = new FormData(form); filters.q = String(values.get('q')); filters.category = String(values.get('category')); pager.reset('books'); await loadRows(); render(); });
+    if (form.id === 'books-filter') await pending(form, async () => { const values = new FormData(form); filters.q = String(values.get('q')); pager.reset('books'); await loadRows(); render(); });
     if (form.id === 'books-form') await pending(form, () => saveBook(form));
   });
   root.addEventListener('click', async event => {

@@ -48,3 +48,33 @@
   font: inherit;
   font-weight: 400;
 }
+
+.content:has(.account-sections, .fines-page) > .eyebrow,
+.content:has(.account-sections, .fines-page) > .sub { display: none; }
+.content:has(.account-sections, .fines-page) > #page-title { display: block; margin-bottom: var(--management-section-gap); }
+.content:has(.account-sections, .fines-page) {
+  --management-section-gap: 24px;
+}
+#app-content:has(> .account-sections),
+.account-sections + section > :is(.manage-page, .ebooks-admin) {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--management-section-gap);
+}
+#app-content > .account-sections,
+.account-sections + section > .manage-page > :is(.manage-stats, .manage-panel),
+.loans-page > :is(.manage-stats, .loans-tabs),
+.loan-sections + section > .ebooks-admin > .ebooks-card {
+  margin-block: 0;
+}
+.account-sections + section .manage-stats,
+.loan-sections + section .loans-reader-layout {
+  gap: var(--management-section-gap);
+}
+@media (max-width: 700px) {
+  .content:has(.account-sections, .fines-page) {
+    --management-section-gap: 16px;
+  }
+}
+
+.account-sections + section > .manage-page > .manage-head { display: none; }

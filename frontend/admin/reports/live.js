@@ -9,7 +9,7 @@ const money = value => `${fmt(value)} đ`;
 const sum = rows => (rows || []).reduce((total, row) => total + number(row.total), 0);
 const count = (rows, key, value) => number((rows || []).find(row => row[key] === value)?.total);
 const label = (code, labels) => labels[code] || code;
-const bookLabels = { available: 'Khả dụng', borrowed: 'Đang mượn', damaged: 'Hỏng', lost: 'Mất' };
+const bookLabels = { available: 'Khả dụng', awaiting_payment: 'Chờ thu phí tại quầy', borrowed: 'Đang mượn', damaged: 'Hỏng', lost: 'Mất' };
 const requestLabels = { pending: 'Chờ duyệt', approved: 'Đã duyệt', handed_over: 'Đã bàn giao', rejected: 'Từ chối', cancelled: 'Đã hủy' };
 const returnLabels = { returned: 'Bình thường', damaged: 'Hỏng', lost: 'Mất' };
 const violationLabels = { overdue: 'Quá hạn', damaged: 'Hỏng sách', lost: 'Mất sách', repair: 'Sửa chữa' };
@@ -25,7 +25,7 @@ const policyGroups = [
     ['renewal_days', 'Thêm mỗi lần', 1, 90, 'Ngày'],
     ['renewal_overdue_days', 'Quá hạn còn được xét', 0, 30, 'Ngày']
   ]],
-  ['Tiền phạt', [['overdue_daily_vnd', 'Phạt quá hạn mỗi ngày', 0, 1000000, 'Đồng / cuốn / ngày']]],
+  ['Tiền phạt', [['overdue_daily_vnd', 'Phạt quá hạn mỗi ngày', 5000, 5000, 'Đồng / cuốn / ngày']]],
   ['Sách điện tử', [
     ['ebook_per_request', 'eBook mỗi yêu cầu', 1, 50, 'eBook / yêu cầu'],
     ['ebook_days', 'Thời hạn quyền đọc', 1, 365, 'Ngày']
@@ -48,7 +48,7 @@ function statusRows(rows, labels, css = {}) {
 }
 function overview(r, range) {
   const bookTotal = sum(r.books);
-  const bars = ['available', 'borrowed', 'damaged', 'lost'].map((status, i) => {
+  const bars = ['available', 'borrowed', 'damaged', 'lost', 'awaiting_payment'].map((status, i) => {
     const value = count(r.books, 'status', status);
     const width = bookTotal ? Math.min(100, value / bookTotal * 100) : 0;
     return `<div class="reports-bar-row"><div><span>${bookLabels[status]}</span><strong>${fmt(value)}</strong></div><div class="reports-bar-track"><i class="reports-bar reports-bar-${i}" style="width:${width}%"></i></div></div>`;
@@ -79,7 +79,7 @@ function finance(r, range) {
   </div>`;
 }
 function policyForm(values) {
-  const groups = policyGroups.map(([title, fields]) => `<fieldset class="reports-card"><legend>${title}</legend><div class="reports-field-grid">${fields.map(([key, text, min, max, unit]) => `<label>${text}<input type="number" name="${key}" min="${min}" max="${max}" step="1" value="${esc(values[key] ?? '')}" required><small>${unit}</small></label>`).join('')}</div></fieldset>`).join('');
+  const groups = policyGroups.map(([title, fields]) => `<fieldset class="reports-card"><legend>${title}</legend><div class="reports-field-grid">${fields.map(([key, text, min, max, unit]) => `<label>${text}<input type="number" name="${key}" ${min===max?'readonly':''} min="${min}" max="${max}" step="1" value="${esc(values[key] ?? '')}" required><small>${unit}</small></label>`).join('')}</div></fieldset>`).join('');
   return `<div class="reports-policy-intro"><span>⚙</span><div><h2>Chính sách thư viện</h2><p>Giá trị mới áp dụng cho các thao tác tiếp theo; không tự sửa hạn trả hoặc khoản phạt đã ghi.</p></div></div><form id="reports-policy-form"><div class="reports-policy-grid">${groups}</div><p class="reports-form-error" id="reports-policy-error" role="alert"></p><div class="reports-policy-actions"><button class="reports-button reports-outline" type="button" id="reports-policy-reset">Đặt lại</button><button class="reports-button reports-primary" type="submit">Lưu chính sách</button></div></form>`;
 }
 function csvCell(value) {
@@ -122,11 +122,19 @@ export async function mount({ container, signal }) {
   root.className = 'reports-page';
   container.closest('.content')?.classList.add('reports-content');
   container.replaceChildren(root);
-  root.innerHTML = `<div class="reports-heading"><div><p class="reports-eyebrow">THEO DÕI HOẠT ĐỘNG</p><h1>Báo cáo thư viện</h1><p>Tổng hợp kho sách, lưu thông, tiền phạt và hoạt động đọc tại một nơi.</p></div><button id="reports-export" class="reports-button reports-outline" type="button" disabled>⇩ Xuất CSV</button></div>
-    <form id="reports-range-form" class="reports-range-card"><div class="reports-range-title"><span>◷</span><div><strong>Kỳ báo cáo</strong><small>Chọn khoảng thời gian cần xem</small></div></div><label>Từ ngày<input name="from" type="date" value="${range.from}" required></label><span class="reports-range-dash" aria-hidden="true">—</span><label>Đến ngày<input name="to" type="date" value="${range.to}" required></label><button class="reports-button reports-primary" type="submit">Xem báo cáo</button><p class="reports-range-help">Ngày lọc áp dụng cho yêu cầu, bàn giao, trả sách, tiền phạt và lượt đọc. Kho, độc giả, tài khoản và quá hạn là số liệu hiện tại.</p><p class="reports-form-error" id="reports-range-error" role="alert"></p></form>
+  root.innerHTML = `<header class="reports-heading reports-filter-heading">
+      <h1>Báo cáo / chính sách</h1>
+      <form id="reports-range-form" class="reports-date-filter" aria-label="Kỳ báo cáo">
+        <label>Từ ngày<input name="from" type="date" value="${range.from}" required></label>
+        <label>Đến ngày<input name="to" type="date" value="${range.to}" required></label>
+        <button class="reports-button reports-primary" type="submit">Xem báo cáo</button>
+        <p class="reports-form-error" id="reports-range-error" role="alert"></p>
+      </form>
+    </header>
     <div class="reports-section-label"><span>CHỈ SỐ NỔI BẬT</span><span id="reports-period"></span></div><section class="reports-stats" id="reports-stats" aria-label="Chỉ số nổi bật"></section>
     <div class="reports-tabs" role="tablist" aria-label="Nhóm báo cáo"><button type="button" role="tab" id="reports-tab-overview" data-tab="overview" aria-controls="reports-panel-overview">Tổng quan</button><button type="button" role="tab" id="reports-tab-circulation" data-tab="circulation" aria-controls="reports-panel-circulation">Lưu thông sách</button><button type="button" role="tab" id="reports-tab-finance" data-tab="finance" aria-controls="reports-panel-finance">Tiền phạt & eBook</button>${isAdmin ? '<button type="button" role="tab" id="reports-tab-policy" data-tab="policy" aria-controls="reports-panel-policy">Chính sách <span class="reports-admin-tag">Admin</span></button>' : ''}</div>
-    <section id="reports-panel-overview" role="tabpanel" aria-labelledby="reports-tab-overview"></section><section id="reports-panel-circulation" role="tabpanel" aria-labelledby="reports-tab-circulation" hidden></section><section id="reports-panel-finance" role="tabpanel" aria-labelledby="reports-tab-finance" hidden></section>${isAdmin ? '<section id="reports-panel-policy" role="tabpanel" aria-labelledby="reports-tab-policy" hidden></section>' : ''}`;
+    <section id="reports-panel-overview" role="tabpanel" aria-labelledby="reports-tab-overview"></section><section id="reports-panel-circulation" role="tabpanel" aria-labelledby="reports-tab-circulation" hidden></section><section id="reports-panel-finance" role="tabpanel" aria-labelledby="reports-tab-finance" hidden></section>${isAdmin ? '<section id="reports-panel-policy" role="tabpanel" aria-labelledby="reports-tab-policy" hidden></section>' : ''}
+    <footer class="reports-export-footer"><button id="reports-export" class="reports-button reports-outline" type="button" disabled>⇩ Xuất CSV</button></footer>`;
   const find = selector => root.querySelector(selector);
   let report = null;
   let applied = { ...range };

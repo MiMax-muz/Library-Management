@@ -57,6 +57,25 @@ final class AccountService {
             Input::audit($this->db,'account.update',(string)$id);
         });
     }
+    public function delete(int $id, int $actorId): void {
+        if ($id === $actorId) throw new ApiException(409,'SELF_DELETE','Không thể xóa tài khoản đang đăng nhập.');
+        Input::transaction($this->db, function() use ($id, $actorId) {
+            // Keep the acting administrator active until the deletion commits.
+            $admins = Input::query($this->db, "SELECT tai_khoan_id FROM tai_khoan WHERE vai_tro='admin' AND trang_thai='active' ORDER BY tai_khoan_id FOR UPDATE")->fetchAll(PDO::FETCH_COLUMN);
+            if (!in_array($actorId, array_map('intval', $admins), true)) throw new ApiException(403,'FORBIDDEN','Bạn không có quyền xóa tài khoản.');
+            if (!Input::query($this->db,'SELECT tai_khoan_id FROM tai_khoan WHERE tai_khoan_id=? FOR UPDATE',[$id])->fetchColumn()) {
+                throw new ApiException(404,'NOT_FOUND','Không tìm thấy tài khoản.');
+            }
+            try {
+                Input::query($this->db,'DELETE FROM account_email_tokens WHERE tai_khoan_id=?',[$id]);
+                Input::query($this->db,'DELETE FROM tai_khoan WHERE tai_khoan_id=?',[$id]);
+            } catch (PDOException $e) {
+                if ((int)($e->errorInfo[1] ?? 0) !== 1451) throw $e;
+                throw new ApiException(409,'ACCOUNT_IN_USE','Tài khoản có hồ sơ hoặc lịch sử liên kết. Bạn có thể chọn Sửa để khóa tài khoản.');
+            }
+            Input::audit($this->db,'account.delete',(string)$id);
+        });
+    }
     public function employee(array $data): void {
         Input::transaction($this->db,function() use($data) {
             $id=Input::id($data['tai_khoan_id'] ?? null);

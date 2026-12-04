@@ -18,7 +18,7 @@ export async function mount({container,signal,params}) {
   viewer.style.border = '1px solid #dceae3';
   viewer.style.borderRadius = '12px';
   const currentPage = Math.max(1, Number(state.progress?.page_number) || 1);
-  viewer.src = '/api/ebook-files/'+fileId+'/content#page='+currentPage;
+  viewer.src = '/api/ebook-files/'+fileId+'/content?page='+currentPage;
   container.append(viewer);
 
   const progressPanel = document.createElement('section');
@@ -36,7 +36,7 @@ export async function mount({container,signal,params}) {
   progressInput.value = String(Number(state.progress?.percent) || 0);
   pageInput.addEventListener('change', () => {
     const page = Math.max(1, Math.floor(Number(pageInput.value) || 1));
-    pageInput.value = String(page); viewer.src = '/api/ebook-files/'+fileId+'/content#page='+page;
+    pageInput.value = String(page); viewer.src = '/api/ebook-files/'+fileId+'/content?page='+page;
   }, {signal});
   save.addEventListener('click', async () => {
     save.disabled = true;
@@ -45,7 +45,7 @@ export async function mount({container,signal,params}) {
       const percent = Number(progressInput.value);
       const result = await request('/reading/'+fileId, {method:'PUT', body:{page_number:page,percent}, signal});
       if (signal.aborted) return;
-      viewer.src = '/api/ebook-files/'+fileId+'/content#page='+page;
+      viewer.src = '/api/ebook-files/'+fileId+'/content?page='+page;
       status.textContent = result.data?.saved ? 'Đã lưu tiến độ đọc.' : 'Không lưu được tiến độ.';
     } catch (error) { status.textContent = error.message; }
     finally { save.disabled = false; }

@@ -3,7 +3,7 @@ import {esc} from '../shared/forms.js';
 import {toast} from '../../shared/ui.js';
 import {createPager} from '../shared/pagination.js';
 
-const labels = {available:'Khả dụng',borrowed:'Đang mượn',damaged:'Hỏng',lost:'Mất'};
+const labels = {available:'Khả dụng', awaiting_payment: 'Chờ thu phí tại quầy',borrowed:'Đang mượn',damaged:'Hỏng',lost:'Mất'};
 const safeCover = /^(?:\/assets\/covers\/[a-zA-Z0-9_-]+\.svg|\/api\/books\/covers\/[a-f0-9]{32}\.(?:jpg|png|webp))$/;
 const formatDate = (value, withTime = false) => {
   if (!value) return '—';

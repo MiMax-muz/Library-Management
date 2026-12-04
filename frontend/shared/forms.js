@@ -11,7 +11,7 @@ export function form(host,fields,values,onSave,label='Lưu'){
 export async function data(path,signal){return (await request(path,{signal})).data;}
 export function table(host,rows,columns,actions=[]){
  const wrap=document.createElement('div');wrap.className='table-wrap';const t=document.createElement('table');t.innerHTML='<thead><tr>'+columns.map(([,title])=>'<th>'+esc(title)+'</th>').join('')+(actions.length?'<th>Thao tác</th>':'')+'</tr></thead>';const body=document.createElement('tbody');
- for(const row of rows){const tr=document.createElement('tr');tr.innerHTML=columns.map(([key])=>'<td>'+esc(row[key])+'</td>').join('');if(actions.length){const td=document.createElement('td');for(const [label,fn]of actions){const b=document.createElement('button');b.className='btn outline';b.textContent=label;b.onclick=async()=>{b.disabled=true;try{await fn(row);}catch(e){alert(e.message);}finally{b.disabled=false;}};td.append(b);}tr.append(td);}body.append(tr);}
+ for(const row of rows){const tr=document.createElement('tr');tr.innerHTML=columns.map(([key,,cellClass])=>'<td'+(cellClass?' class="'+esc(cellClass(row))+'"':'')+'>'+esc(row[key])+'</td>').join('');if(actions.length){const td=document.createElement('td');for(const [label,fn]of actions){const b=document.createElement('button');b.className='btn outline';b.textContent=label;b.onclick=async()=>{b.disabled=true;try{await fn(row);}catch(e){alert(e.message);}finally{b.disabled=false;}};td.append(b);}tr.append(td);}body.append(tr);}
  if(!rows.length){const tr=document.createElement('tr');const td=document.createElement('td');td.colSpan=columns.length+1;td.textContent='Chưa có dữ liệu.';tr.append(td);body.append(tr);}
  t.append(body);wrap.append(t);host.append(wrap);
 }

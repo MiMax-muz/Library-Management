@@ -1,16 +1,20 @@
+import {loanStatus, receivedDate} from '../../loans/status.js';
 import {request} from '../../shared/api.js';
 import {table} from '../shared/forms.js';
 import {localToday, dateText} from '../shared/manage.js';
 
 export async function mount({container, signal}) {
+  const content = container.closest('.content');
+  content?.classList.add('circulation-content');
+  signal.addEventListener('abort', () => content?.classList.remove('circulation-content'), {once:true});
   const today = localToday();
   const panel = document.createElement('section');
-  panel.className = 'panel';
+  panel.className = 'circulation-report';
   panel.innerHTML = `<form class="reports-range-card">
     <label>Từ ngày<input type="date" name="from" required></label>
     <label>Đến ngày<input type="date" name="to" required></label>
     <button class="btn">Xem báo cáo</button></form>
-    <p role="status"></p><div class="report-results"></div>`;
+    <section class="panel"><p role="status"></p><div class="report-results"></div></section>`;
   container.replaceChildren(panel);
   const form = panel.querySelector('form');
   const status = panel.querySelector('[role=status]');
@@ -26,12 +30,23 @@ export async function mount({container, signal}) {
     status.textContent = 'Đang tải báo cáo…';
     try {
       const [report, active] = await Promise.all([
-        request('/reports?' + new URLSearchParams({from,to}), {signal}),
+        request('/reports?' + new URLSearchParams({from,to,detail:'circulation'}), {signal}),
         request('/loans/items?status=borrowed', {signal})
       ]);
       if (signal.aborted || revision !== current) return;
-      const returned = report.data.returns.reduce((total, row) => total + Number(row.total), 0);
+      const returned = report.data.returns.reduce((total, row) => total + Number(['returned','damaged'].includes(row.status) ? row.total : 0), 0);
       status.textContent = `Trong kỳ: ${report.data.handover.loans} phiếu mượn · ${report.data.handover.copies} bản đã giao · ${returned} bản đã trả. Hiện đang mượn: ${active.data.length} bản.`;
+      const detailTitle = document.createElement('h2');
+      detailTitle.textContent = 'Chi tiết mượn – trả trong kỳ';
+      results.append(detailTitle);
+      table(results, report.data.circulation.map(row => ({
+        ...row, borrowed:dateText(row.borrowed_on), due:dateText(row.due_date),
+        state:row.status === 'returned' ? 'Đã nhận lại sách' : loanStatus(row),
+        received:receivedDate(row.status,row.returned_at)
+      })), [
+        ['ho_ten','Người đọc'], ['ten_sach','Sách'], ['ma_ban_sach','Mã bản sách'],
+        ['borrowed','Ngày mượn'], ['due','Hạn trả'], ['state','Trạng thái sách mượn'], ['received','Ngày nhận trả sách']
+      ]);
       const overdue = active.data.filter(row => row.due_date < today && row.due_date >= from && row.due_date <= to);
       const title = document.createElement('h2');
       title.textContent = 'Sách còn quá hạn có hạn trả trong kỳ';

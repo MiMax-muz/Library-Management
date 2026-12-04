@@ -1,3 +1,4 @@
+import {overduePanel} from './overdue.js';
 import {currentUser} from '../shared/session.js';
 import {request} from '../shared/api.js';
 import {form,field,select,heading,table,data} from '../shared/forms.js';
@@ -16,7 +17,12 @@ export async function mount({container,signal}){
  }
 
  const rows=await data('/fines',signal);if(signal.aborted)return;
- if(currentUser().vai_tro==='user'){await paymentView(container,rows,signal);return;}
+ if(currentUser().vai_tro==='user'){
+  const overdue=await data('/loans/items?status=overdue',signal);
+  if(signal.aborted)return;
+  if(overdue.length)container.append(overduePanel(overdue));
+  await paymentView(container,rows,overdue,signal);return;
+ }
  const types={overdue:'Quá hạn',lost:'Mất sách',damaged:'Hỏng không phục hồi',repair:'Hỏng có thể sửa'};
  const money=value=>Number(value||0).toLocaleString('vi-VN')+' đ';
  heading(container,'Các khoản phạt đã xác nhận');
