@@ -1,5 +1,6 @@
 <?php
 declare(strict_types=1);
+require_once __DIR__.'/../notifications/NotificationService.php';
 final class ReaderService {
  public function __construct(private PDO $db) {}
  public static function addYear(DateTimeImmutable $d): string {
@@ -41,28 +42,49 @@ final class ReaderService {
  }
  public function card(int $id,array $d): array {
   return Input::transaction($this->db,function()use($id,$d){
-   if(!Input::query($this->db,'SELECT doc_gia_id FROM doc_gia WHERE doc_gia_id=? FOR UPDATE',[$id])->fetch())throw new ApiException(404,'NOT_FOUND','Không có độc giả.');
+   $reader=Input::query($this->db,'SELECT doc_gia_id,tai_khoan_id FROM doc_gia WHERE doc_gia_id=? FOR UPDATE',[$id])->fetch();
+   if(!$reader)throw new ApiException(404,'NOT_FOUND','Không có độc giả.');
    $card=Input::query($this->db,'SELECT * FROM the_doc_gia WHERE doc_gia_id=? FOR UPDATE',[$id])->fetch();
    $today=(new DateTimeImmutable('now',new DateTimeZone('Asia/Ho_Chi_Minh')))->format('Y-m-d');$action=$d['action']??'issue';
-   if($action==='lock' && !$this->unpaidOverdue($id))throw new ApiException(422,'NO_OVERDUE_DEBT','Chỉ được cấm mượn khi còn tiền phạt quá hạn chưa thanh toán.');
    if($action==='issue'){
     if($card)throw new ApiException(409,'CARD_EXISTS','Đã có thẻ.');
     Input::query($this->db,'INSERT INTO the_doc_gia(doc_gia_id,ma_the,ngay_cap,ngay_het_han) VALUES (?,?,?,?)',[$id,Input::text($d,'ma_the',32),$today,self::addYear(Input::date($today))]);
    }else{
     if(!$card)throw new ApiException(404,'NOT_FOUND','Chưa cấp thẻ.');
     if($action==='renew')Input::query($this->db,'UPDATE the_doc_gia SET ngay_het_han=? WHERE doc_gia_id=?',[self::addYear(Input::date(max($today,$card['ngay_het_han']))),$id]);
-    elseif(in_array($action,['lock','unlock'],true))Input::query($this->db,'UPDATE the_doc_gia SET trang_thai=? WHERE doc_gia_id=?',[$action==='lock'?'locked':'active',$id]);
+    elseif($action==='lock'){
+     if($card['trang_thai']==='locked')return $card;
+     $reason=$d['reason']??null;
+     if(!is_string($reason)||trim($reason)===''||mb_strlen(trim($reason))>500)throw new ApiException(422,'INVALID_LOCK_REASON','Vui lòng nhập lý do khóa thẻ (tối đa 500 ký tự).');
+     Input::query($this->db,"UPDATE the_doc_gia SET trang_thai='locked',lock_reason=? WHERE doc_gia_id=?",[trim($reason),$id]);
+    }
+    elseif($action==='unlock'){
+     if($card['trang_thai']==='active')return $card;
+     if($this->unpaidOverdue($id))throw new ApiException(422,'UNPAID_OVERDUE','Cần thanh toán khoản phạt quá hạn trước khi mở khóa thẻ.');
+     Input::query($this->db,"UPDATE the_doc_gia SET trang_thai='active',lock_reason=NULL WHERE doc_gia_id=?",[$id]);
+    }
     else throw new ApiException(422,'INVALID_ACTION','Thao tác không hợp lệ.');
    }
    Input::audit($this->db,'card.'.$action,(string)$id);
+   if(in_array($action,['lock','unlock'],true)){
+    $eventId=(int)$this->db->lastInsertId();
+    $locked=$action==='lock';
+    $title=$locked?'Thẻ thư viện đã bị khóa':'Thẻ thư viện đã được mở khóa';
+    (new NotificationService($this->db))->createFromEvent([
+     'recipient_id'=>(int)$reader['tai_khoan_id'],'type'=>$locked?'card-locked':'card-unlocked',
+     'source_id'=>'card:'.$id.':'.$eventId,'title'=>$title,
+     'message'=>$locked?$title.'. Lý do: '.trim($d['reason']).'. Liên hệ thư viện nếu cần hỗ trợ.':$title.'. Bạn có thể kiểm tra điều kiện mượn sách trong hồ sơ.',
+     'reference'=>'Thẻ '.$card['ma_the']
+    ]);
+   }
    return Input::query($this->db,'SELECT * FROM the_doc_gia WHERE doc_gia_id=?',[$id])->fetch();
   });
  }
  public function eligibility(int $id): array {
   $r=Input::query($this->db,'SELECT t.*,a.trang_thai account_status FROM doc_gia d JOIN tai_khoan a USING(tai_khoan_id) LEFT JOIN the_doc_gia t USING(doc_gia_id) WHERE d.doc_gia_id=?',[$id])->fetch();
   $today=(new DateTimeImmutable('now',new DateTimeZone('Asia/Ho_Chi_Minh')))->format('Y-m-d');
-  $reason=!$r?'NO_PROFILE':(!$r['ma_the']?'NO_CARD':($r['account_status']!=='active'?'ACCOUNT_LOCKED':(($r['ngay_cap']>$today||$r['ngay_het_han']<$today?'CARD_EXPIRED':null))));
-  if($r && $this->unpaidOverdue($id)) $reason='Vui lòng thanh toán khoản phạt quá hạn trước khi mượn sách.';
+  $reason=!$r?'NO_PROFILE':(!$r['ma_the']?'NO_CARD':($r['account_status']!=='active'?'ACCOUNT_LOCKED':($r['trang_thai']==='locked'?'CARD_LOCKED':(($r['ngay_cap']>$today||$r['ngay_het_han']<$today?'CARD_EXPIRED':null)))));
+  if($r && $reason===null && $this->unpaidOverdue($id)) $reason='Vui lòng thanh toán khoản phạt quá hạn trước khi mượn sách.';
   return ['eligible'=>$reason===null,'reason'=>$reason];
  }
 }

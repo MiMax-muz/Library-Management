@@ -16,12 +16,18 @@ export async function mount({ container, signal }) {
   if (signal.aborted) return;
   const root = manageRoot(container, signal);
   const pager = createPager();
-  root.innerHTML = `<div class="manage-head"><div><p class="manage-eyebrow">QUẢN LÝ THÀNH VIÊN</p><h1>Quản lý người đọc</h1><p>Quản lý hồ sơ độc giả, thời hạn và trạng thái thẻ tại một nơi.</p></div><button class="manage-button manage-primary" type="button" data-add-reader>＋ Thêm độc giả</button></div>
+  root.innerHTML = `<h1 class="heading reader-page-title">Quản lý người đọc</h1>
   <section class="manage-stats" aria-label="Tổng quan độc giả"><div class="manage-stat"><span class="manage-stat-icon green">♙</span><span>Hồ sơ độc giả</span><strong id="reader-total">0</strong><small>Tổng hồ sơ đang quản lý</small></div><div class="manage-stat"><span class="manage-stat-icon blue">✓</span><span>Thẻ còn hiệu lực</span><strong id="reader-valid">0</strong><small>Hoạt động và chưa hết hạn</small></div><div class="manage-stat"><span class="manage-stat-icon amber">◷</span><span>Thẻ hết hạn</span><strong id="reader-expired">0</strong><small>Cần gia hạn để sử dụng</small></div><div class="manage-stat"><span class="manage-stat-icon violet">▣</span><span>Chưa có thẻ</span><strong id="reader-none">0</strong><small>Có thể cấp thẻ từ hồ sơ</small></div></section>
-  <section class="manage-panel"><div class="manage-panel-head"><div><h2>Danh sách độc giả</h2><p>Tìm hồ sơ, kiểm tra thẻ và mở chi tiết để xử lý.</p></div><span class="manage-tag" id="reader-count"></span></div><div class="manage-filters"><label class="manage-search"><span aria-hidden="true">⌕</span><input id="reader-search" type="search" placeholder="Tìm tên, email hoặc mã thẻ…" aria-label="Tìm độc giả"></label><label class="manage-sr-only" for="reader-filter">Lọc trạng thái thẻ</label><select id="reader-filter"><option value="all">Tất cả trạng thái</option><option value="valid">Còn hiệu lực</option><option value="expired">Hết hạn</option><option value="locked">Bị khóa</option><option value="none">Chưa có thẻ</option></select></div><div class="manage-table-scroll"><table class="manage-table"><thead><tr><th>ĐỘC GIẢ</th><th>MÃ THẺ</th><th>HẾT HẠN</th><th>TRẠNG THÁI THẺ</th><th>THAO TÁC</th></tr></thead><tbody id="reader-rows"></tbody></table></div><div class="manage-table-foot"><span id="reader-summary"></span><span>Thẻ hoạt động vẫn cần kiểm tra ngày hết hạn.</span></div></section>
+  <section class="manage-panel"><div class="manage-panel-head"><div><h2>Danh sách độc giả</h2><p>Tìm hồ sơ, kiểm tra thẻ và mở chi tiết để xử lý.</p></div><span class="manage-tag" id="reader-count"></span><button class="manage-button manage-primary" type="button" data-add-reader>＋ Thêm độc giả</button></div><div class="manage-filters"><label class="manage-search"><span aria-hidden="true">⌕</span><input id="reader-search" type="search" placeholder="Tìm tên, email hoặc mã thẻ…" aria-label="Tìm độc giả"></label><label class="manage-sr-only" for="reader-filter">Lọc trạng thái thẻ</label><select id="reader-filter"><option value="all">Tất cả trạng thái</option><option value="valid">Còn hiệu lực</option><option value="expired">Hết hạn</option><option value="locked">Bị khóa</option><option value="none">Chưa có thẻ</option></select></div><div class="manage-table-scroll"><table class="manage-table"><thead><tr><th>ĐỘC GIẢ</th><th>MÃ THẺ</th><th>HẾT HẠN</th><th>TRẠNG THÁI THẺ</th><th>THAO TÁC</th></tr></thead><tbody id="reader-rows"></tbody></table></div><div class="manage-table-foot"><span id="reader-summary"></span><span>Thẻ hoạt động vẫn cần kiểm tra ngày hết hạn.</span></div></section>
   <dialog class="manage-dialog" id="reader-form-dialog" aria-labelledby="reader-form-title"><form id="reader-form"><div class="manage-dialog-head"><div><p class="manage-eyebrow">HỒ SƠ ĐỘC GIẢ</p><h2 id="reader-form-title">Thêm độc giả</h2><p>Liên kết hồ sơ với một tài khoản User.</p></div><button class="manage-close" type="button" data-close aria-label="Đóng">×</button></div><div class="manage-dialog-body"><div class="manage-form-grid"><label class="manage-field full" id="reader-account-field">Tài khoản User <b>*</b><select name="tai_khoan_id" required></select><small>Chỉ hiển thị tài khoản chưa có hồ sơ độc giả.</small></label><div class="manage-field full" id="reader-account-fixed" hidden></div><label class="manage-field">Họ và tên <b>*</b><input name="ho_ten" maxlength="150" required></label><label class="manage-field">Ngày sinh<input name="ngay_sinh" type="date" max="${today}"></label><label class="manage-field">Điện thoại<input name="dien_thoai" type="tel" placeholder="Ví dụ: 0901234567"></label><label class="manage-field full">Địa chỉ<input name="dia_chi" maxlength="255" placeholder="Địa chỉ liên hệ (không bắt buộc)"></label></div><p class="manage-form-note">Sau khi tạo hồ sơ, mở “Hồ sơ / thẻ” để cấp thẻ thư viện.</p><p class="manage-error" id="reader-form-error" role="alert"></p></div><div class="manage-dialog-actions"><button class="manage-button manage-outline" type="button" data-close>Hủy</button><button class="manage-button manage-primary" type="submit">Lưu hồ sơ</button></div></form></dialog>
   <dialog class="manage-dialog" id="reader-detail-dialog" aria-labelledby="reader-detail-title"><div class="manage-dialog-head"><div><p class="manage-eyebrow">THÔNG TIN ĐỘC GIẢ</p><h2 id="reader-detail-title"></h2><p id="reader-detail-email"></p></div><button class="manage-close" type="button" data-close aria-label="Đóng">×</button></div><div class="manage-dialog-body" id="reader-detail-body"></div><div class="manage-dialog-actions"><button class="manage-button manage-outline" type="button" data-close>Đóng</button><button class="manage-button manage-primary" id="reader-eligibility" type="button">Kiểm tra hiệu lực</button></div></dialog>`;
   const find = selector => root.querySelector(selector);
+  const lockDialog = document.createElement('dialog');
+  lockDialog.id = 'reader-lock-dialog';
+  lockDialog.className = 'manage-dialog compact';
+  lockDialog.setAttribute('aria-labelledby', 'reader-lock-title');
+  lockDialog.innerHTML = `<form id="reader-lock-form"><div class="manage-dialog-head"><div><p class="manage-eyebrow">XÁC NHẬN THAO TÁC</p><h2 id="reader-lock-title">Khóa thẻ thư viện</h2><p id="reader-lock-name"></p></div><button class="manage-close" type="button" data-close aria-label="Đóng">×</button></div><div class="manage-dialog-body"><label class="manage-field">Lý do khóa thẻ <b>*</b><textarea name="reason" rows="4" maxlength="500" required autofocus placeholder="Ví dụ: thẻ thất lạc, cần xác minh thông tin…"></textarea></label><p class="manage-error" id="reader-lock-error" role="alert"></p></div><div class="manage-dialog-actions"><button class="manage-button manage-outline" type="button" data-close>Để sau</button><button class="manage-button manage-primary" type="submit">Xác nhận khóa thẻ</button></div></form>`;
+  root.append(lockDialog);
   let editingId = null;
   let selectedId = null;
   const accountOf = row => accounts.find(account => Number(account.tai_khoan_id) === Number(row.tai_khoan_id));
@@ -73,6 +79,12 @@ export async function mount({ container, signal }) {
     find('#reader-detail-title').textContent = row.ho_ten;
     find('#reader-detail-email').textContent = accountOf(row)?.email || '';
     find('#reader-detail-body').innerHTML = `<h3 class="manage-detail-title">Thông tin hồ sơ</h3><div class="manage-detail-grid"><div><span>Ngày sinh</span><strong>${esc(dateText(row.ngay_sinh))}</strong></div><div><span>Điện thoại</span><strong>${esc(row.dien_thoai || '—')}</strong></div><div><span>Địa chỉ</span><strong>${esc(row.dia_chi || '—')}</strong></div><div><span>Mã hồ sơ</span><strong>#${Number(row.doc_gia_id)}</strong></div></div><h3 class="manage-detail-title">Thẻ thư viện</h3><div class="manage-card-summary"><div><strong>${esc(row.ma_the || 'Chưa được cấp thẻ')}</strong>${pill(cardState(row))}</div><p>${row.ma_the ? `Cấp ngày ${esc(dateText(row.ngay_cap))} · Hết hạn ${esc(dateText(row.ngay_het_han))}.` : 'Có thể cấp thẻ 12 tháng sau khi tạo hồ sơ.'}</p></div>${row.ma_the ? `<div class="manage-inline-actions"><button class="manage-table-action" type="button" data-card="renew">Gia hạn 12 tháng</button><button class="manage-table-action" type="button" data-card="${row.card_status === 'locked' ? 'unlock' : 'lock'}">${row.card_status === 'locked' ? 'Mở khóa thẻ' : 'Khóa thẻ'}</button><button class="manage-table-action" type="button" data-edit-reader>Sửa hồ sơ</button></div>` : `<form id="reader-issue-form" class="manage-inline-actions"><label class="manage-field">Mã thẻ <b>*</b><input name="ma_the" maxlength="32" required placeholder="Ví dụ: THE001"></label><button class="manage-button manage-primary" type="submit">Cấp thẻ 12 tháng</button><button class="manage-table-action" type="button" data-edit-reader>Sửa hồ sơ</button></form>`}<p class="manage-error" id="reader-detail-error" role="alert"></p><p class="manage-result" id="reader-eligibility-result" role="status" hidden></p>`;
+    if (row.card_status === 'locked' && row.lock_reason) {
+      const note = document.createElement('p'); note.className = 'manage-card-lock-reason';
+      const label = document.createElement('strong'); label.textContent = 'Lý do khóa: ';
+      note.append(label, document.createTextNode(row.lock_reason));
+      find('.manage-card-summary').after(note);
+    }
     dialogOpen(find('#reader-detail-dialog'));
     const loans = document.createElement('section');
     loans.textContent = 'Đang tải sách đang mượn…';
@@ -92,8 +104,15 @@ export async function mount({ container, signal }) {
     const card = event.target.closest('[data-card]');
     if (card) {
       const action = card.dataset.card;
+      if (action === 'lock') {
+        find('#reader-lock-form').reset();
+        find('#reader-lock-error').textContent = '';
+        find('#reader-lock-name').textContent = readers.find(row => Number(row.doc_gia_id) === Number(selectedId))?.ho_ten || '';
+        dialogOpen(lockDialog);
+        return;
+      }
       card.disabled = true; find('#reader-detail-error').textContent = '';
-      try { await request(`/readers/${selectedId}/card`, { method: 'POST', body: { action }, signal }); if (signal.aborted) return; find('#reader-detail-dialog').close(); await reload(); toast(action === 'renew' ? 'Đã gia hạn thẻ.' : action === 'lock' ? 'Đã khóa thẻ.' : 'Đã mở khóa thẻ.'); }
+      try { await request(`/readers/${selectedId}/card`, { method: 'POST', body: { action }, signal }); if (signal.aborted) return; find('#reader-detail-dialog').close(); await reload(); toast(action === 'renew' ? 'Đã gia hạn thẻ.' : 'Đã mở khóa thẻ.'); }
       catch (error) { if (!signal.aborted) find('#reader-detail-error').textContent = error.message; }
       finally { if (!signal.aborted) card.disabled = false; }
     }
@@ -105,6 +124,17 @@ export async function mount({ container, signal }) {
     }
   });
   root.addEventListener('submit', async event => {
+    if (event.target.id === 'reader-lock-form') {
+      event.preventDefault();
+      const form = event.target, reason = formValue(form, 'reason').trim();
+      if (!reason) { find('#reader-lock-error').textContent = 'Vui lòng nhập lý do khóa thẻ.'; return; }
+      const button = form.querySelector('[type="submit"]'); button.disabled = true;
+      find('#reader-lock-error').textContent = '';
+      try { await request(`/readers/${selectedId}/card`, { method: 'POST', body: { action: 'lock', reason }, signal }); if (signal.aborted) return; lockDialog.close(); find('#reader-detail-dialog').close(); await reload(); toast('Đã khóa thẻ.'); }
+      catch (error) { if (!signal.aborted) find('#reader-lock-error').textContent = error.message; }
+      finally { if (!signal.aborted) button.disabled = false; }
+      return;
+    }
     if (event.target.id === 'reader-form') {
       event.preventDefault();
       const form = event.target;

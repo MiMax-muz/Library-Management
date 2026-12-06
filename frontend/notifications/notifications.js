@@ -5,6 +5,11 @@ const normalize = value => String(value ?? '').trim().toLocaleLowerCase('vi');
 const categories = {
   'borrow-approved': { icon: '✓', label: 'Mượn sách', tone: 'success' },
   'borrow-rejected': { icon: '×', label: 'Mượn sách', tone: 'warn' },
+  'borrow-cancelled': { icon: '×', label: 'Mượn sách', tone: 'warn' },
+  'borrow-handed-over': { icon: '✓', label: 'Mượn sách', tone: 'success' },
+  'card-locked': { icon: '!', label: 'Thẻ thư viện', tone: 'warn' },
+  'card-unlocked': { icon: '✓', label: 'Thẻ thư viện', tone: 'success' },
+  'renewal-reviewed': { icon: '↻', label: 'Gia hạn', tone: 'neutral' },
   'renewal-approved': { icon: '↗', label: 'Gia hạn', tone: 'success' },
   'renewal-rejected': { icon: '×', label: 'Gia hạn', tone: 'warn' },
   'due-reminder': { icon: '◷', label: 'Nhắc hạn', tone: 'reminder' },
@@ -91,7 +96,7 @@ export function mountNotifications({ container, signal, source }) {
           <button type="button" data-notice-filter="all" aria-pressed="true">Tất cả <span data-notice-filter-count="all">0</span></button>
           <button type="button" data-notice-filter="unread" aria-pressed="false">Chưa đọc <span data-notice-filter-count="unread">0</span></button>
         </div>
-        <div class="notice-search-row"><label class="notice-search-label">Tìm thông báo<input class="input" type="search" data-notice-search placeholder="Tìm theo nội dung hoặc mã phiếu"></label><label class="notice-kind-label">Loại thông báo<select class="select" data-notice-kind><option value="all">Tất cả loại</option><option value="borrow">Mượn sách</option><option value="renewal">Gia hạn</option><option value="due">Nhắc hạn</option></select></label></div>
+        <div class="notice-search-row"><label class="notice-search-label">Tìm thông báo<input class="input" type="search" data-notice-search placeholder="Tìm theo nội dung hoặc mã phiếu"></label><label class="notice-kind-label">Loại thông báo<select class="select" data-notice-kind><option value="all">Tất cả loại</option><option value="borrow">Mượn sách</option><option value="card">Thẻ thư viện</option><option value="renewal">Gia hạn</option><option value="due">Nhắc hạn</option></select></label></div>
       </div>
       <p class="notice-result-count" data-notice-result role="status"></p>
       <div data-notice-body></div>
@@ -199,5 +204,6 @@ export function mountNotifications({ container, signal, source }) {
   }, { signal });
   container.addEventListener('input', event => { if (event.target.matches('[data-notice-search]') && loaded) render(); }, { signal });
   container.addEventListener('change', event => { if (event.target.matches('[data-notice-kind]') && loaded) render(); }, { signal });
+  if (source.mode === 'api') window.addEventListener('notification-bell-read', load, { signal });
   load();
 }

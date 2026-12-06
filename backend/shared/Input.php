@@ -2,9 +2,13 @@
 declare(strict_types=1);
 final class Input {
     public static function body(): array {
-        try { $data = json_decode(file_get_contents('php://input'), true, 32, JSON_THROW_ON_ERROR); }
+        $raw = file_get_contents('php://input');
+        try {
+            $object = json_decode($raw, false, 32, JSON_THROW_ON_ERROR);
+            $data = json_decode($raw, true, 32, JSON_THROW_ON_ERROR);
+        }
         catch (JsonException $e) { throw new ApiException(400, 'INVALID_JSON', 'JSON không hợp lệ.'); }
-        if (!is_array($data) || array_is_list($data)) throw new ApiException(422, 'INVALID_INPUT', 'Cần đối tượng dữ liệu.');
+        if (!$object instanceof stdClass || !is_array($data)) throw new ApiException(422, 'INVALID_INPUT', 'Cần đối tượng dữ liệu.');
         return $data;
     }
     public static function text(array $data, string $key, int $max = 255): string {

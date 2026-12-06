@@ -79,6 +79,7 @@ Quy tắc chi tiết: [đặc tả nghiệp vụ](../ITTV-LibraryManagement-chan
 
 ## 5. Cài đặt và chạy thủ công
 
+
 Môi trường đã kiểm tra: PHP 8.2.12 với PDO MySQL/mbstring, MariaDB 10.4.32 và Node.js cho kiểm thử. Cần MySQL/MariaDB đang chạy; có thể bật MySQL từ XAMPP Control Panel.
 
 ### Cài mới
@@ -106,6 +107,17 @@ $env:SESSION_SECURE='0'
 & C:/xampp/php/php.exe database/migrations/006_book_covers.php
 & C:/xampp/php/php.exe database/migrations/007_week5_payments.php
 & C:/xampp/php/php.exe database/migrations/008_book_details.php
+& C:/xampp/php/php.exe database/migrations/009_payment_method.php
+& C:/xampp/php/php.exe database/migrations/010_book_history.php
+& C:/xampp/php/php.exe database/migrations/011_personal_shelves.php
+& C:/xampp/php/php.exe database/migrations/012_overdue_receipts.php
+& C:/xampp/php/php.exe database/migrations/013_counter_returns.php
+& C:/xampp/php/php.exe database/migrations/014_ebook_protection.php
+& C:/xampp/php/php.exe database/migrations/015_loan_cancellation_reason.php
+& C:/xampp/php/php.exe database/migrations/016_card_lock_reason.php
+& C:/xampp/php/php.exe database/migrations/017_fine_payment_qr.php
+& C:/xampp/php/php.exe database/migrations/018_fine_payment_batches.php
+& C:/xampp/php/php.exe database/migrations/019_chat_messages.php
 ```
 
 PHP không tự đọc `.env`; `.env.example` chỉ là danh sách biến cần đặt. Kiểm tra từng migration thành công trước khi tiếp tục. Với database cũ, chỉ chạy migration, không nhập lại schema/seed. Nếu dùng database/cổng cũ từ bản chạy trước, đặt đúng DB_NAME/DB_PORT, không đổi tên hay xóa database để cài lại.
@@ -133,7 +145,7 @@ Mở http://127.0.0.1:8080. Document root phải là `frontend`, không phải t
 
 ### Nhắc hạn tự động và thu tiền phạt
 
-Sau migration 007, Admin/thủ thư có thể ghi nhận **toàn bộ** khoản phạt đã xác nhận tại quầy; hệ thống khóa khoản phạt khi thu và chỉ lưu một lần, không hỗ trợ trả một phần hay cổng thanh toán. Lịch sử thu và số còn phải thu được hiển thị trong mục Quản lý vi phạm.
+Sau migration 018, Admin/thủ thư nhận tiền trực tiếp tại quầy và xác nhận đã thu **toàn bộ tổng nợ đã xác nhận** của một độc giả trong một lần. Hệ thống ghi một đợt thanh toán gắn với tất cả khoản phạt chưa thu, không hỗ trợ trả một phần hay cổng thanh toán. Độc giả thấy số khoản chưa thanh toán, số tiền cần nộp và chi tiết từng khoản; thủ thư xem lịch sử thu trong mục Quản lý vi phạm.
 
 Job gửi nhắc sách giấy/quyền đọc eBook trước hạn 2 ngày, báo sách đang quá hạn và báo quyền eBook đã hết hạn được chạy thủ công bằng:
 
@@ -221,3 +233,12 @@ Tìm `DEMO-` trong Sách/kho hoặc Tra cứu sách để xem bộ mẫu. Bìa l
 ```
 
 Công cụ chỉ thêm đầu sách mẫu chưa tồn tại, không ghi đè thông tin/trạng thái đã dùng để kiểm thử và không tạo trùng khi chạy lại. Không tự tạo hồ sơ, thẻ hay phiếu mượn; hãy thực hiện các bước đó trên giao diện.
+### Trình đọc Ebook
+
+Máy chủ cần Poppler (`pdfinfo`, `pdftoppm`) và PHP GD để hiển thị trang có dấu nhận diện. Đặt thư mục chứa hai chương trình Poppler vào PATH hoặc biến môi trường POPPLER_BIN trước khi chạy MO_APP.ps1. Script bật GD cho PHP của XAMPP. Trong Quản lý sách mượn → Ebook → Chi tiết, nhân viên có thể cấp quyền tải PDF cho người có quyền đọc đầu sách đó và chọn hiển thị dấu nhận diện trên từng trang. Mặc định tắt tải PDF và bật dấu nhận diện.
+
+### Thu tiền phạt tại quầy
+
+Độc giả mở **Vi phạm của tôi** để xem số khoản vi phạm đã xác nhận chưa thanh toán, tổng tiền cần nộp và danh sách từng khoản gồm loại vi phạm, sách liên quan, số tiền, thời điểm ghi nhận theo giờ Việt Nam. Thời điểm ghi nhận là lúc thủ thư xác nhận khoản phạt; hệ thống chưa lưu riêng thời điểm vi phạm thực tế. Độc giả đến quầy thủ thư để thanh toán; không có nút thanh toán hoặc mã QR trên web. Thủ thư mở **Quản lý vi phạm**, kiểm tra tổng nợ và xác nhận đã thu tại quầy, sau đó xử lý trả sách hoặc yêu cầu gia hạn nếu còn đủ điều kiện theo chính sách.
+
+Với sách còn đang mượn và quá hạn, thủ thư có thể bấm **Xác nhận phí** trong bảng **Sách quá hạn chưa trả** trước khi thu tiền. Khoản phát sinh đến ngày xác nhận sẽ vào tổng nợ. Những ngày quá hạn tiếp theo vẫn được tính riêng để tránh thu trùng. Phí quá hạn chưa xác nhận không nằm trong số tiền phải nộp hiển thị cho độc giả. Migration `017_fine_payment_qr.php` và dữ liệu ảnh QR cũ được giữ lại trong database/storage, nhưng chức năng QR không còn xuất hiện trên web; migration `018_fine_payment_batches.php` tiếp tục phục vụ ghi nhận thu tại quầy.

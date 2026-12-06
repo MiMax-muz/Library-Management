@@ -6,8 +6,9 @@ require_once __DIR__ . '/NotificationRepository.php';
 /** TV4 tuần 4: thông báo cá nhân và sự kiện nội bộ, chưa nối nguồn giao dịch B3. */
 final class NotificationService {
     private const TYPES = [
-        'borrow-approved', 'borrow-rejected', 'renewal-approved',
-        'renewal-rejected', 'due-reminder', 'loan-overdue', 'access-expired',
+        'borrow-approved', 'borrow-rejected', 'borrow-cancelled', 'borrow-handed-over',
+        'card-locked', 'card-unlocked', 'renewal-approved', 'renewal-rejected', 'renewal-reviewed',
+        'due-reminder', 'loan-overdue', 'access-expired',
     ];
     private NotificationRepository $repository;
 
@@ -70,7 +71,7 @@ final class NotificationService {
         if (!is_string($status) || !in_array($status, ['all', 'unread', 'read'], true))
             throw new ApiException(422, 'INVALID_STATUS', 'Bộ lọc trạng thái không hợp lệ.');
         $type = $query['type'] ?? 'all';
-        if (!is_string($type) || !in_array($type, ['all', 'borrow', 'renewal', 'due'], true))
+        if (!is_string($type) || !in_array($type, ['all', 'borrow', 'card', 'renewal', 'due'], true))
             throw new ApiException(422, 'INVALID_TYPE', 'Bộ lọc loại thông báo không hợp lệ.');
         $search = $query['search'] ?? '';
         if (!is_string($search) || mb_strlen(trim($search), 'UTF-8') > 100)

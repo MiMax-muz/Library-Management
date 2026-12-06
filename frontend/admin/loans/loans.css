@@ -19,7 +19,11 @@
 .loans-copy-list{margin:14px 0 19px}.loans-copy-row{display:flex;justify-content:space-between;align-items:center;gap:15px;padding:11px 13px;border:1px solid #e7efe8;border-radius:8px}.loans-copy-row strong{display:block;color:#31533e;font-size:12px}.loans-copy-row small{display:block;margin-top:4px;color:#91a395;font-size:10px}.loans-copy-row>span:last-child{color:#3d8254;font-size:11px;font-weight:800;white-space:nowrap}
 .loans-note{margin:11px 0 0;color:#889c8e;font-size:11px;line-height:1.6}.loans-danger{border:1px solid #f0d1ce;background:#fff5f4;color:#bc625b}.loans-danger:hover{background:#fceae8}
 .loans-return-form{margin-top:18px;padding:14px;border:1px solid #dce9df;border-radius:9px;background:#f8fbf8}.loans-return-form h3{margin:0 0 11px;color:#2e513a;font-size:13px}.loans-return-form .manage-form-grid{gap:12px}.loans-return-form .manage-button{margin-top:13px}.loans-return-form .manage-form-note{margin-top:12px}.loans-confirm-message{margin:0;color:#4b6652;font-size:13px;line-height:1.6}
-.loans-page button:focus-visible,.loans-page input:focus-visible,.loans-page select:focus-visible{outline:3px solid #9cddb0;outline-offset:2px}
+.loans-cancel-reason{margin:0 0 20px;padding:12px 14px;border:1px solid #e7e0d7;border-radius:8px;background:#fffaf3;color:#5b4939;font-size:12px;line-height:1.6;overflow-wrap:anywhere}
+#cancel-fields:not([hidden]){display:grid;gap:7px;margin-top:16px}
+#cancel-fields label{color:#2e513a;font-size:14px;font-weight:600}
+#loans-cancel-reason{box-sizing:border-box;width:100%;min-height:90px;padding:10px 12px;border:1px solid #cddfd2;border-radius:8px;color:#294233;background:#fff;font:inherit;resize:vertical}
+.loans-page button:focus-visible,.loans-page input:focus-visible,.loans-page select:focus-visible,.loans-page textarea:focus-visible{outline:3px solid #9cddb0;outline-offset:2px}
 @media(max-width:1100px){.loans-reader-layout{grid-template-columns:1fr}.loans-basket{min-height:270px}}
 @media(max-width:700px){.loans-book-choice{grid-template-columns:38px minmax(0,1fr)}.loans-book-choice .manage-table-action{grid-column:2;justify-self:start}.loans-cover{width:38px;height:50px}.loans-date-label{flex:1}.loans-date-label input{min-width:0;width:100%}.loans-dialog .manage-dialog-actions .manage-button{flex:1}.loans-copy-row{flex-direction:column;align-items:flex-start;gap:5px}.loans-copy-row>span:last-child{white-space:normal}}
 
@@ -48,3 +52,39 @@
   font: inherit;
   font-weight: 400;
 }
+.loans-policy-hint{margin:0;color:#52765d;font-size:12px;line-height:1.5}
+
+.content:has(.account-sections, .fines-page) > .eyebrow,
+.content:has(.account-sections, .fines-page) > .sub { display: none; }
+.content:has(.account-sections, .fines-page) > #page-title { display: block; margin-bottom: var(--management-section-gap); }
+.content:has(.account-sections, .fines-page) {
+  --management-section-gap: 24px;
+}
+#app-content:has(> .account-sections),
+.account-sections + section > :is(.manage-page, .ebooks-admin) {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--management-section-gap);
+}
+#app-content > .account-sections,
+.account-sections + section > .manage-page > :is(.manage-stats, .manage-panel),
+.loans-page > :is(.manage-stats, .loans-tabs),
+.loan-sections + section > .ebooks-admin > .ebooks-card {
+  margin-block: 0;
+}
+.account-sections + section .manage-stats,
+.loan-sections + section .loans-reader-layout {
+  gap: var(--management-section-gap);
+}
+@media (max-width: 700px) {
+  .content:has(.account-sections, .fines-page) {
+    --management-section-gap: 16px;
+  }
+}
+
+.account-sections + section > .manage-page > .manage-head { display: none; }
+.receipt-copy-form{display:grid;gap:12px}
+.receipt-copy-form fieldset{display:grid;gap:8px;margin:0;padding:12px;border:1px solid #d5e4dc;border-radius:8px;min-width:0}
+.receipt-copy-form legend{padding:0 4px;font-weight:700}
+.receipt-copy-form label{display:inline-flex;align-items:center;flex-wrap:wrap;gap:6px}
+.receipt-copy-form select,.receipt-copy-form input:not([type=checkbox]){max-width:100%;padding:5px}

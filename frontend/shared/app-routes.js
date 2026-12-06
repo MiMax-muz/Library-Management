@@ -1,6 +1,6 @@
 import {mount as books} from '../books/books.js';
 import {mount as readers} from '../readers/live.js';
-import {mount as fines} from '../fines/preview.js';
+import {mount as fines} from '../fines/preview.js?v=fine-details-1';
 import {mount as accounts} from '../accounts/live.js';
 import {mount as profile,changePassword} from '../profile/live.js';
 import {mount as loans} from '../loans/live.js';

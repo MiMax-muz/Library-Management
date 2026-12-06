@@ -4,6 +4,26 @@ import {action,paragraph} from '../shared/actions.js';
 
 export async function mount({container,signal}){
  const catalog=await data('/books',signal);
+ const coversById=new Map(catalog.map(book=>[String(book.sach_id),[book.cover_image_url,book.cover_path].find(src=>/^(?:https?:\/\/|\/assets\/covers\/|\/api\/books\/covers\/)/i.test(src||''))]));
+ function bookTitle(book){
+  const link=document.createElement('a');
+  link.className='shelf-book-title';
+  link.href='#/books/'+encodeURIComponent(book.sach_id);
+  const cover=document.createElement('span');
+  cover.className='shelf-book-thumb';
+  cover.setAttribute('aria-hidden','true');
+  cover.textContent=(book.ten_sach||'').trim().charAt(0);
+  const src=coversById.get(String(book.sach_id));
+  if(src){
+   const img=document.createElement('img');
+   img.alt='';img.loading='lazy';
+   img.onerror=()=>img.remove();
+   img.src=src;cover.append(img);
+  }
+  const title=document.createElement('span');title.textContent=book.ten_sach;
+  link.append(cover,title);
+  return link;
+ }
  async function render(active){
   const rows=await data('/shelves',signal);
   if(signal.aborted)return;
@@ -56,7 +76,7 @@ export async function mount({container,signal}){
    const title=document.createElement('header');title.className='collection-title';panel.append(title);
    const rename=action(title,'✎',()=>editShelf('rename',shelf));
    rename.title='Đổi tên tủ';rename.setAttribute('aria-label','Đổi tên tủ '+shelf.name);heading(title,shelf.name);
-   table(panel,shelf.books,[['ten_sach','Tên sách']],[['Xem sách',b=>window.open('#/books/'+b.sach_id,'_blank','noopener')],['Bỏ khỏi tủ',async b=>{
+   table(panel,shelf.books,[['ten_sach','Tên sách',null,bookTitle]],[['Bỏ khỏi tủ',async b=>{
     await request(path+'/books/'+b.sach_id,{method:'DELETE',signal});await render(shelf.id);
    }]]);
    const footer=document.createElement('footer');footer.className='collection-footer';panel.append(footer);
@@ -71,7 +91,7 @@ export async function mount({container,signal}){
     const tile=document.createElement('button');tile.type='button';tile.className='collection-tile';tile.onclick=()=>open(shelf);
     const art=document.createElement('span');art.className='collection-art';art.style.setProperty('--tone',String((Number(shelf.id)*47+116)%360));
     art.textContent=({ 'Yêu thích':'♡','Học thuật':'▤','Giải trí':'✧' })[shelf.name]||shelf.name.slice(0,1).toLocaleUpperCase('vi');
-    const covers=shelf.books.map(b=>catalog.find(c=>String(c.sach_id)===String(b.sach_id))).map(c=>c?.cover_image_url||c?.cover_path).filter(src=>src&&/^(https?:\/\/|\/assets\/covers\/)/i.test(src)).slice(0,4);
+    const covers=shelf.books.map(b=>coversById.get(String(b.sach_id))).filter(Boolean).slice(0,4);
     if(covers.length){art.textContent='';for(const src of covers){const img=document.createElement('img');img.src=src;img.alt='';img.loading='lazy';art.append(img);}}
     const name=document.createElement('strong'),count=document.createElement('small');name.textContent=shelf.name;count.textContent=shelf.books.length+' cuốn sách';
     tile.append(art,name,count);nav.append(tile);

@@ -10,7 +10,19 @@ return static function (Router $r, array $c): void {
         if ($from > $to) throw new ApiException(422, 'INVALID_RANGE', 'Ngày bắt đầu phải trước ngày kết thúc.');
         $range = [$from, $to];
         $today = (new DateTimeImmutable('today', new DateTimeZone('Asia/Ho_Chi_Minh')))->format('Y-m-d');
-        Response::json([
+        $details = [];
+        if (($_GET['detail'] ?? '') === 'circulation') {
+            $details['circulation'] = Input::query($p, "SELECT d.ho_ten,s.ten_sach,b.ma_ban_sach,
+                i.status,i.due_date,i.returned_at,DATE(DATE_ADD(l.handed_over_at,INTERVAL 7 HOUR)) borrowed_on
+                FROM loan_item i JOIN loan l USING(loan_id) JOIN borrow_request r USING(request_id)
+                JOIN doc_gia d USING(doc_gia_id) JOIN ban_sach b USING(ban_sach_id) JOIN sach s USING(sach_id)
+                WHERE DATE(DATE_ADD(l.handed_over_at,INTERVAL 7 HOUR)) BETWEEN ? AND ?
+                   OR DATE(DATE_ADD(i.returned_at,INTERVAL 7 HOUR)) BETWEEN ? AND ?
+                   OR (i.status='borrowed' AND i.due_date BETWEEN ? AND ?)
+                ORDER BY COALESCE(i.returned_at,l.handed_over_at) DESC,i.loan_item_id DESC",
+                [$from,$to,$from,$to,$from,$to])->fetchAll();
+        }
+        Response::json($details + [
             'books' => $p->query('SELECT tinh_trang status,COUNT(*) total FROM ban_sach GROUP BY tinh_trang')->fetchAll(),
             'readers' => $p->query('SELECT COUNT(*) total FROM doc_gia')->fetch(),
             'cards' => $p->query('SELECT trang_thai status,COUNT(*) total FROM the_doc_gia GROUP BY trang_thai')->fetchAll(),

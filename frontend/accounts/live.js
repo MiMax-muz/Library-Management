@@ -18,7 +18,9 @@ export function mountLogin({container: root,signal,onLogin}){
  const notice=document.createElement('section');notice.className='panel';notice.tabIndex=-1;
  const status=document.createElement('p');status.setAttribute('role','status');status.textContent=result.message;
  const recipient=document.createElement('p');recipient.textContent='Email nhận xác thực: '+email;
- const help=document.createElement('p');help.textContent='Kiểm tra hộp thư đến và thư rác, rồi bấm liên kết xác thực. Nếu chưa nhận được thư, chờ ít nhất 60 giây trước khi gửi lại.';
+ const help=document.createElement('p');
+ if(result.mail_inbox_url){const link=document.createElement('a');link.href=result.mail_inbox_url;link.target='_blank';link.rel='noopener noreferrer';link.textContent='Mở hộp thư thử';help.append(link,document.createTextNode(' để bấm liên kết xác thực. Thư thử không được gửi tới Gmail.'));}
+ else help.textContent='Kiểm tra hộp thư đến và thư rác, rồi bấm liên kết xác thực. Nếu chưa nhận được thư, chờ ít nhất 60 giây trước khi gửi lại.';
  notice.append(status,recipient,help);container.append(notice);
  form(container,[],{},async()=>{const r=await request('/accounts/resend-verification',{method:'POST',body:{email},signal});if(!signal.aborted)status.textContent=r.data.message;},'Gửi lại email xác thực');
  button(container,'Về đăng nhập',()=>draw());notice.focus();
@@ -43,11 +45,11 @@ export function mountLogin({container: root,signal,onLogin}){
    }
    throw error;
  }
- if(signal.aborted)return;
+ if(signal.aborted || !authForm.isConnected)return;
  if(login){setCsrfToken(result.data.csrf_token);await refreshSession();if(!signal.aborted)onLogin();return;}
  if(register){registered(d.email,result.data);return;}
  draw(mode);message(result.data.message);
- },login?'Đăng nhập':register?'Đăng ký và gửi email':'Gửi liên kết');
+ },login?'Đăng nhập':register?'Đăng ký và gửi email':mode==='forgot'?'Gửi liên kết đặt lại mật khẩu':'Gửi liên kết');
  if(login){
    const identifier=authForm.elements.namedItem('identifier');
    const error=document.createElement('p');
@@ -85,6 +87,16 @@ export function mountLogin({container: root,signal,onLogin}){
  }
  if(!login)button(container,'Về đăng nhập',()=>draw());
  if(login){
+   const recovery=document.createElement('p');
+   recovery.className='auth-register-prompt';
+   button(recovery,'Quên mật khẩu?',()=>{
+     const identifier=authForm.elements.identifier.value.trim();
+     draw('forgot');
+     const email=container.querySelector('input[name="email"]');
+     if(identifier.includes('@'))email.value=identifier;
+     email.focus();
+   });
+   container.append(recovery);
    const prompt=document.createElement('p');
    prompt.className='auth-register-prompt';
    prompt.append('Bạn chưa có tài khoản? Đăng ký ');

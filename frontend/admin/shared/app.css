@@ -38,3 +38,17 @@
 /* Nút đóng/mở nằm ngay mép thanh điều hướng. */
 .shell>.nav-toggle{position:fixed;left:237px;top:130px;z-index:30;width:34px;height:42px;border-radius:0 12px 12px 0;background:#fff;color:#17684f;border:1px solid #c7dfd2;box-shadow:3px 2px 10px #102d291a;transition:left .18s}.shell.nav-collapsed>.nav-toggle{left:60px}.shell>.sidebar{transition:width .18s}@media(max-width:650px){.shell>.nav-toggle,.shell.nav-collapsed>.nav-toggle{left:0;top:120px}.shell>.sidebar.is-open+.nav-toggle{left:237px}}
 .shell>.nav-toggle{left:255px}.shell.nav-collapsed>.nav-toggle{left:76px}@media(max-width:650px){.shell>.nav-toggle,.shell.nav-collapsed>.nav-toggle{left:0}.shell>.sidebar.is-open+.nav-toggle{left:255px}}
+
+/* Compact staff header */
+.topbar { min-height: 64px; padding-block: 6px; }
+.header-brand { gap: 8px; }
+.brand-book { width: 34px; height: 34px; }
+.brand-wordmark { font-size: 28px; letter-spacing: -1px; }
+.brand-caption { font-size: 15px; padding-left: 12px; }
+.brand-page { margin: 2px 0 0 42px; font-size: 11px; }
+
+.shell .main > .content {
+  padding-top: clamp(10px, 1vw, 16px);
+}
+#reader-lock-dialog textarea{display:block;box-sizing:border-box;width:100%;min-height:110px;margin-top:7px;padding:10px 12px;border:1px solid #cddfd2;border-radius:8px;color:#294233;background:#fff;font:inherit;resize:vertical}
+.manage-card-lock-reason{margin:14px 0 0;padding:11px 13px;border:1px solid #f0dcd9;border-radius:8px;background:#fff8f7;color:#70433d;font-size:12px;line-height:1.6;overflow-wrap:anywhere}

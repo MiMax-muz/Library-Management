@@ -15,7 +15,7 @@ return static function (Router $router, array $config): void {
         $user = isset($_SESSION['tai_khoan_id']) ? Auth::user(Database::connection($config['db'])) : null;
         Response::json(['user' => $user, 'csrf_token' => Auth::csrfToken()]);
     });
-    foreach (['books', 'readers', 'fines', 'accounts', 'profile', 'loans', 'ebooks', 'bookshelf', 'inventory', 'settings', 'reports', 'notifications'] as $module) {
+    foreach (['books', 'readers', 'fines', 'accounts', 'profile', 'loans', 'ebooks', 'bookshelf', 'inventory', 'settings', 'reports', 'notifications', 'chat'] as $module) {
         $file = __DIR__ . '/' . $module . '/routes.php';
         if (!is_file($file)) continue;
         $register = require $file;

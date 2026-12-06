@@ -16,6 +16,12 @@ return static function(Router $r,array $config): void {
     $r->add('GET','/api/accounts',function()use($db){$p=$db();Auth::requireRoles($p,['admin']);Response::json($p->query('SELECT tai_khoan_id,email,mssv,vai_tro,trang_thai,ho_ten,dien_thoai FROM tai_khoan ORDER BY tai_khoan_id')->fetchAll());});
     $r->add('POST','/api/accounts',function()use($db){$p=$db();Auth::requireRoles($p,['admin']);Response::json((new AccountService($p))->create(Input::body(),true),201);});
     $r->add('PATCH','/api/accounts/:id',function($args)use($db){$p=$db();$u=Auth::requireRoles($p,['admin']);(new AccountService($p))->update(Input::id($args['id']),Input::body(),$u);Response::json(['saved'=>true]);});
+    $r->add('DELETE','/api/accounts/:id',function($args)use($db){
+        $p=$db();
+        $actor=Auth::requireRoles($p,['admin']);
+        (new AccountService($p))->delete(Input::id($args['id']), (int)$actor['tai_khoan_id']);
+        Response::json(['deleted'=>true]);
+    });
     $r->add('GET','/api/employees',function()use($db){$p=$db();Auth::requireRoles($p,['admin']);Response::json($p->query('SELECT n.*,t.email FROM nhan_vien n JOIN tai_khoan t USING(tai_khoan_id)')->fetchAll());});
     $r->add('POST','/api/employees',function()use($db){$p=$db();Auth::requireRoles($p,['admin']);(new AccountService($p))->employee(Input::body());Response::json(['saved'=>true]);});
 };

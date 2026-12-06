@@ -11,6 +11,39 @@ return static function(Router $r,array $c): void {
  $r->add('POST','/api/books/:id/copies',function($a)use($db){Response::json((new BookService($db(true)))->copy(Input::id($a['id']),Input::body()),201);});
  $r->add('PUT','/api/books/:id/copies/:copy',function($a)use($db){Response::json((new BookService($db(true)))->copy(Input::id($a['id']),Input::body(),Input::id($a['copy'])));});
  $r->add('DELETE','/api/copies/:id',function($a)use($db){(new BookService($db(true)))->delete(Input::id($a['id']),true);Response::json(null,204);});
+ $r->add('GET','/api/authors/search',function()use($db){
+  $p=$db();$q=$_GET['q']??'';$limit=$_GET['limit']??6;$offset=$_GET['offset']??0;
+  if(!is_string($q)||mb_strlen(trim($q))>100||filter_var($limit,FILTER_VALIDATE_INT)===false||filter_var($offset,FILTER_VALIDATE_INT)===false)throw new ApiException(422,'INVALID_SEARCH','Thông tin tìm tác giả không hợp lệ.');
+  $limit=(int)$limit;$offset=(int)$offset;
+  if($limit<1||$limit>20||$offset<0||$offset>1000000)throw new ApiException(422,'INVALID_SEARCH','Thông tin tìm tác giả không hợp lệ.');
+  $term=str_replace(['\\','%','_'],['\\\\','\\%','\\_'],trim($q));$pattern='%'.$term.'%';
+  $total=(int)Input::query($p,'SELECT COUNT(*) FROM tac_gia WHERE ho_ten LIKE ?',[$pattern])->fetchColumn();
+  $items=Input::query($p,'SELECT tac_gia_id,ho_ten FROM tac_gia WHERE ho_ten LIKE ? ORDER BY ho_ten,tac_gia_id LIMIT '.$limit.' OFFSET '.$offset,[$pattern])->fetchAll();
+  Response::json(['items'=>$items,'total'=>$total]);
+ });
+ $r->add('POST','/api/authors/batch',function()use($db){
+  $p=$db(true);$names=Input::body()['names']??null;
+  if(!is_array($names)||!array_is_list($names)||count($names)<1||count($names)>20)throw new ApiException(422,'INVALID_AUTHORS','Cần từ 1 đến 20 tên tác giả.');
+  $clean=[];
+  foreach($names as $name){
+   $value=Input::text(['ho_ten'=>$name],'ho_ten',100);
+   $key=mb_strtolower($value);
+   if(isset($clean[$key]))throw new ApiException(422,'DUPLICATE_AUTHOR','Tên tác giả trong nhóm không được trùng nhau.');
+   $clean[$key]=$value;
+  }
+  $ids=Input::transaction($p,function()use($p,$clean){
+   $ids=[];
+   foreach($clean as $name){
+    $matches=Input::query($p,'SELECT tac_gia_id FROM tac_gia WHERE BINARY LOWER(TRIM(ho_ten))=BINARY LOWER(?) LIMIT 2',[$name])->fetchAll(PDO::FETCH_COLUMN);
+    if(count($matches)>1)throw new ApiException(409,'AMBIGUOUS_AUTHOR','Có nhiều tác giả trùng tên. Hãy chọn tác giả từ kết quả tìm kiếm.');
+    $id=$matches[0]??null;
+    if(!$id){Input::query($p,'INSERT INTO tac_gia(ho_ten) VALUES (?)',[$name]);$id=$p->lastInsertId();}
+    $ids[]=(int)$id;
+   }
+   return $ids;
+  });
+  Response::json(['tac_gia_ids'=>$ids],201);
+ });
  $tables=['categories'=>['the_loai','the_loai_id',['ma_the_loai','ten_the_loai']],'authors'=>['tac_gia','tac_gia_id',['ho_ten']],'publishers'=>['nha_xuat_ban','nha_xuat_ban_id',['ten_nha_xuat_ban']],'locations'=>['vi_tri_luu_tru','vi_tri_id',['the_loai_id','ma_vi_tri','mo_ta']]];
  foreach($tables as $route=>[$table,$key,$fields]){
   $r->add('GET','/api/'.$route,function()use($db,$table){Response::json($db()->query('SELECT * FROM '.$table)->fetchAll());});

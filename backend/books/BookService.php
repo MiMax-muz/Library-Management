@@ -4,6 +4,7 @@ final class BookService {
  public function __construct(private PDO $db) {}
  public function listing(array $filter, bool $circulatingOnly=false): array {
   $sql="SELECT s.*,t.ten_the_loai,
+   (SELECT COUNT(*) FROM ban_sach b WHERE b.sach_id=s.sach_id) total_copies,
    EXISTS(SELECT 1 FROM ban_sach b WHERE b.sach_id=s.sach_id) has_print,
    (s.dang_luu_hanh=1 AND EXISTS(SELECT 1 FROM ebook e JOIN ebook_file f USING(ebook_id) WHERE e.sach_id=s.sach_id AND e.active=1)) has_ebook,
    (SELECT COUNT(*) FROM ban_sach b WHERE b.sach_id=s.sach_id AND b.tinh_trang='available' AND b.dang_luu_hanh=1 AND s.dang_luu_hanh=1) available FROM sach s JOIN the_loai t USING(the_loai_id) WHERE (s.ten_sach LIKE ? OR s.ma_sach LIKE ? OR s.isbn LIKE ? OR s.subtitle LIKE ? OR s.subjects LIKE ? OR s.tags LIKE ? OR s.issn LIKE ? OR REPLACE(s.isbn,'-','') LIKE ?)";
@@ -68,7 +69,7 @@ final class BookService {
    if(!$s)throw new ApiException(404,'NOT_FOUND','Không có sách.');
    $status=$d['tinh_trang']??'available';$active=$this->flag($d['dang_luu_hanh']??1);
    if(!in_array($status,['available','damaged','lost'],true))throw new ApiException(422,'INVALID_STATUS','Trạng thái borrowed chỉ do nghiệp vụ bàn giao cập nhật.');
-   if($id){$old=Input::query($this->db,'SELECT * FROM ban_sach WHERE ban_sach_id=? AND sach_id=? FOR UPDATE',[$id,$book])->fetch();if(!$old)throw new ApiException(404,'NOT_FOUND','Không có bản sách.');if($old['tinh_trang']==='borrowed')throw new ApiException(409,'COPY_BORROWED','Không sửa bản đang mượn.');}
+   if($id){$old=Input::query($this->db,'SELECT * FROM ban_sach WHERE ban_sach_id=? AND sach_id=? FOR UPDATE',[$id,$book])->fetch();if(!$old)throw new ApiException(404,'NOT_FOUND','Không có bản sách.');if($old['tinh_trang']==='awaiting_payment')throw new ApiException(409,'PAYMENT_PENDING','Bản sách đang chờ thu phí tại quầy.');if($old['tinh_trang']==='borrowed')throw new ApiException(409,'COPY_BORROWED','Không sửa bản đang mượn.');}
    $location=Input::id($d['vi_tri_id']??null);
    if(!Input::query($this->db,'SELECT vi_tri_id FROM vi_tri_luu_tru WHERE vi_tri_id=? AND the_loai_id=?',[$location,$s['the_loai_id']])->fetch())throw new ApiException(422,'LOCATION_MISMATCH','Vị trí phải cùng thể loại.');
    $v=[Input::text($d,'ma_ban_sach',40),$book,$s['the_loai_id'],$location,$status,$active];

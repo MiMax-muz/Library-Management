@@ -10,8 +10,8 @@ const configs = {
   authors: { title: 'Tác giả', singular: 'tác giả', key: 'tac_gia_id', label: 'ho_ten' },
   publishers: { title: 'Nhà xuất bản', singular: 'nhà xuất bản', key: 'nha_xuat_ban_id', label: 'ten_nha_xuat_ban' },
 };
-const copyLabels = { available: 'Có sẵn', borrowed: 'Đang mượn', damaged: 'Hư hỏng', lost: 'Thất lạc' };
-const filters = { q: '', category: '' };
+const copyLabels = { available: 'Có sẵn', awaiting_payment: 'Chờ thu phí tại quầy', borrowed: 'Đang mượn', damaged: 'Hư hỏng', lost: 'Thất lạc' };
+const filters = { q: '' };
 const safeCover = /^(?:\/assets\/covers\/[a-zA-Z0-9_-]+\.svg|\/api\/books\/covers\/[a-f0-9]{32}\.(?:jpg|png|webp))$/;
 const errorMessage = error => error?.message || 'Không thể hoàn tất thao tác.';
 const findName = (rows, id, key, label) => rows.find(row => Number(row[key]) === Number(id))?.[label] || '—';
@@ -37,22 +37,94 @@ export async function mount({ container, params = {}, signal, view = 'list' }) {
   const manage = ['admin', 'librarian'].includes(currentUser()?.vai_tro);
   const root = document.createElement('div'); root.className = 'books-page'; container.replaceChildren(root);
   const pager = createPager();
-  const catalog = {};
+  const catalog = { authors: [] };
+  const selectedAuthors = new Map();
   let rows = [], book = null, modal = null, previewUrl = null;
+  let authorsLoaded = false, catalogAuthorPage = 1, catalogAuthorQuery = '', catalogAuthorTotal = 0;
+  let authorRows = [], authorTotal = 0, authorQuery = '', authorLoading = false, authorError = '', authorRequestId = 0, authorTimer = null;
   const loadCatalog = async () => {
-    const result = await Promise.all(Object.keys(configs).map(type => data('/' + type, signal)));
-    Object.assign(catalog, Object.fromEntries(Object.keys(configs).map((type, index) => [type, result[index]])));
+    const types = Object.keys(configs).filter(type => type !== 'authors');
+    const result = await Promise.all(types.map(type => data('/' + type, signal)));
+    Object.assign(catalog, Object.fromEntries(types.map((type, index) => [type, result[index]])));
+  };
+  const loadAuthorCatalog = async () => {
+    const query = new URLSearchParams({ q: catalogAuthorQuery, limit: '20', offset: String((catalogAuthorPage - 1) * 20) });
+    const result = await data('/authors/search?' + query, signal);
+    catalog.authors = result.items; catalogAuthorTotal = Number(result.total); authorsLoaded = true;
+    if (!catalog.authors.length && catalogAuthorTotal && catalogAuthorPage > 1) { catalogAuthorPage--; await loadAuthorCatalog(); }
   };
   const loadRows = async () => { rows = await data('/books?' + new URLSearchParams(filters), signal); };
   const loadBook = async () => { book = await data('/books/' + encodeURIComponent(params.id), signal); };
+  const syncCategorySelect = preferredId => {
+    const select = root.querySelector('#books-form select[name="the_loai_id"]');
+    if (!select) return;
+    const selected = preferredId ?? select.value;
+    select.innerHTML = options(catalog.categories, 'the_loai_id', 'ten_the_loai', selected, 'Chọn thể loại');
+    select.value = String(selected ?? '');
+  };
+  const syncPublisherSelect = preferredId => {
+    const select = root.querySelector('#books-form select[name="nha_xuat_ban_id"]');
+    if (!select) return;
+    const selected = preferredId ?? select.value;
+    select.innerHTML = options(catalog.publishers, 'nha_xuat_ban_id', 'ten_nha_xuat_ban', selected, 'Chưa chọn');
+    select.value = String(selected ?? '');
+  };
   await loadCatalog();
   if (view === 'list') await loadRows();
   if (view === 'detail' || view === 'edit') await loadBook();
+  if (view === 'edit') for (const author of book.authors || []) selectedAuthors.set(String(author.tac_gia_id), author);
   if (signal.aborted) return;
   container.closest('.content')?.classList.add('books-content');
 
+  function renderAuthorPicker() {
+    const picker = root.querySelector('#books-author-picker');
+    if (!picker) return;
+    const results = picker.querySelector('.books-author-results');
+    const available = authorRows.filter(author => !selectedAuthors.has(String(author.tac_gia_id)));
+    picker.querySelector('.books-author-panel').hidden = !authorQuery;
+    results.innerHTML = authorError
+      ? `<p class="books-author-empty books-error" role="alert">${esc(authorError)}</p>`
+      : available.length
+        ? available.map(author => `<button class="books-author-result" type="button" data-author-add="${esc(author.tac_gia_id)}"><span><strong>${esc(author.ho_ten)}</strong><small>Mã TG-${esc(author.tac_gia_id)}</small></span><span class="books-author-plus" aria-hidden="true">+</span></button>`).join('')
+        : `<p class="books-author-empty">${authorLoading ? 'Đang tải tác giả…' : authorQuery ? 'Không tìm thấy tác giả phù hợp. Bạn có thể thêm tên mới.' : 'Không còn tác giả nào trong kết quả này.'}</p>`;
+    const more = picker.querySelector('[data-author-more]');
+    more.hidden = authorLoading || Boolean(authorError) || authorRows.length >= authorTotal;
+    more.textContent = `Xem thêm kết quả (${Math.max(0, authorTotal - authorRows.length)} còn lại)`;
+    picker.querySelector('.books-author-chips').innerHTML = [...selectedAuthors.values()].map(author => `<span class="books-author-chip"><span>${esc(author.ho_ten)}</span><button type="button" data-author-remove="${esc(author.tac_gia_id)}" aria-label="Bỏ chọn ${esc(author.ho_ten)}">×</button></span>`).join('');
+  }
+  async function loadAuthorResults(reset = false) {
+    if (!root.querySelector('#books-author-picker')) return;
+    if (reset) { authorRequestId++; authorRows = []; authorTotal = 0; authorError = ''; }
+    else if (authorLoading) return;
+    const requestId = authorRequestId, offset = authorRows.length;
+    authorLoading = true; renderAuthorPicker();
+    try {
+      const query = new URLSearchParams({ q: authorQuery, limit: '6', offset: String(offset) });
+      const result = await data('/authors/search?' + query, signal);
+      if (requestId !== authorRequestId || signal.aborted) return;
+      authorRows = reset ? result.items : [...authorRows, ...result.items];
+      authorTotal = Number(result.total);
+    } catch (error) {
+      if (requestId === authorRequestId && !signal.aborted) authorError = errorMessage(error);
+    } finally {
+      if (requestId === authorRequestId) { authorLoading = false; renderAuthorPicker(); }
+    }
+  }
+  function scheduleAuthorSearch(value) {
+    clearTimeout(authorTimer);
+    authorQuery = value.trim(); authorRequestId++; authorRows = []; authorTotal = 0; authorError = ''; authorLoading = Boolean(authorQuery);
+    renderAuthorPicker();
+    if (!authorQuery) return;
+    authorTimer = setTimeout(() => { authorLoading = false; loadAuthorResults(true); }, 250);
+  }
+  function selectAuthors(authors) {
+    for (const author of authors) selectedAuthors.set(String(author.tac_gia_id), author);
+    const search = root.querySelector('#books-author-search');
+    if (search) { search.value = ''; scheduleAuthorSearch(''); }
+  }
+
   function modalContent(html) { modal.querySelector('.books-dialog-body').innerHTML = html; if (modal.dataset.kind === 'catalog') mountCatalogPager(modal.dataset.type); }
-  function mountCatalogPager(type) { if (type) pager.mount(modal.querySelector('.books-table-wrap'), 'catalog-' + type, catalog[type].length, () => openCatalog(type)); }
+  function mountCatalogPager(type) { if (type && type !== 'authors') pager.mount(modal.querySelector('.books-table-wrap'), 'catalog-' + type, catalog[type].length, () => openCatalog(type)); }
   function closeModal() { if (modal?.open) modal.close(); }
   function openModal(title, html, kind) {
     closeModal();
@@ -60,7 +132,7 @@ export async function mount({ container, params = {}, signal, view = 'list' }) {
     const dialog = document.createElement('dialog'); dialog.className = 'books-dialog'; dialog.dataset.kind = kind;
     dialog.innerHTML = `<div class="books-dialog-head"><div><p class="books-eyebrow">${kind === 'delete' ? 'XÁC NHẬN THAO TÁC' : kind === 'copy' ? 'QUẢN LÝ BẢN SÁCH' : 'QUẢN LÝ DANH MỤC'}</p><h2>${esc(title)}</h2></div><button class="books-icon-btn" type="button" data-close aria-label="Đóng hộp thoại">×</button></div><div class="books-dialog-body">${html}</div>`;
     document.body.append(dialog);
-    dialog.addEventListener('click', onModalClick); dialog.addEventListener('submit', onModalSubmit);
+    dialog.addEventListener('click', onModalClick); dialog.addEventListener('change', onModalChange); dialog.addEventListener('submit', onModalSubmit);
     dialog.addEventListener('close', () => { dialog.remove(); if (modal === dialog) modal = null; if (previous?.isConnected) previous.focus(); }, { once: true });
     dialog.showModal(); modal = dialog; dialog.querySelector('[data-close]')?.focus();
   }
@@ -68,39 +140,69 @@ export async function mount({ container, params = {}, signal, view = 'list' }) {
   function catalogFields(type, item) {
     if (type === 'categories') return `<div class="books-form-grid"><label class="books-field">Mã thể loại *<input class="input" name="ma_the_loai" required maxlength="20" value="${esc(item.ma_the_loai || '')}" placeholder="Ví dụ: CNTT"></label><label class="books-field">Tên thể loại *<input class="input" name="ten_the_loai" required maxlength="100" value="${esc(item.ten_the_loai || '')}"></label></div>`;
     if (type === 'locations') return `<div class="books-form-grid"><label class="books-field">Thể loại *<select class="select" name="the_loai_id" required>${options(catalog.categories, 'the_loai_id', 'ten_the_loai', item.the_loai_id, 'Chọn thể loại')}</select></label><label class="books-field">Mã vị trí *<input class="input" name="ma_vi_tri" required maxlength="40" value="${esc(item.ma_vi_tri || '')}" placeholder="Ví dụ: CNTT-A1"></label><label class="books-field books-span">Mô tả vị trí *<input class="input" name="mo_ta" required maxlength="100" value="${esc(item.mo_ta || '')}" placeholder="Ví dụ: Kệ A1, tầng 2"></label></div><p class="books-help">Mã vị trí phải bắt đầu bằng mã thể loại, sau đó là dấu gạch ngang và mã kệ.</p>`;
+    if (type === 'authors' && !item.tac_gia_id) return `<fieldset class="books-author-modes"><legend>Kiểu tác giả *</legend><label><input type="radio" name="author_mode" value="single" checked> Tác giả văn học</label><label><input type="radio" name="author_mode" value="group"> Nhóm tác giả</label></fieldset><div data-author-single><label class="books-field">Tên tác giả *<input class="input" name="ho_ten" required maxlength="100" placeholder="Nhập tên một tác giả"></label></div><div data-author-group hidden><label class="books-field">Tên các tác giả *<textarea class="input books-author-list" name="author_names" disabled placeholder="Mỗi dòng nhập tên một tác giả"></textarea></label><p class="books-help">Mỗi dòng một tên, từ 2 đến 20 tác giả. Từng tên được lưu riêng và gắn với sách.</p></div>`;
     const key = type === 'authors' ? 'ho_ten' : 'ten_nha_xuat_ban';
     return `<label class="books-field">${type === 'authors' ? 'Họ tên' : 'Tên nhà xuất bản'} *<input class="input" name="${key}" required maxlength="100" value="${esc(item[key] || '')}"></label>`;
+  }
+  function onModalChange(event) {
+    if (event.target.name !== 'author_mode') return;
+    const form = event.target.closest('.books-catalog-form');
+    if (form?.dataset.type !== 'authors') return;
+    const group = event.target.value === 'group';
+    form.querySelector('[data-author-single]').hidden = group;
+    form.querySelector('[data-author-group]').hidden = !group;
+    const singleInput = form.querySelector('[name="ho_ten"]');
+    const groupInput = form.querySelector('[name="author_names"]');
+    singleInput.disabled = group; singleInput.required = !group;
+    groupInput.disabled = !group; groupInput.required = group;
+    form.querySelector('.books-error').textContent = '';
   }
   function catalogHtml(type, editId = '') {
     const cfg = configs[type], item = catalog[type].find(row => String(row[cfg.key]) === String(editId)) || {};
     const editing = Boolean(item[cfg.key]);
+    if (type === 'authors') return `<form class="books-catalog-form books-inset" data-type="authors" data-id="${editing ? esc(editId) : ''}"><h3>${editing ? 'Sửa' : 'Thêm'} tác giả</h3>${catalogFields(type, item)}<p class="books-error" role="alert"></p><div class="books-form-actions">${editing ? '<button class="btn outline" type="button" data-catalog-cancel>Hủy sửa</button>' : ''}<button class="btn" type="submit">${editing ? 'Lưu thay đổi' : 'Thêm tác giả'}</button></div></form>
+      <div class="books-section-head"><h3>Danh sách tác giả</h3><span>${catalogAuthorTotal} mục</span></div>
+      <form id="books-author-filter" class="books-catalog-row"><input class="input" name="q" type="search" maxlength="100" value="${esc(catalogAuthorQuery)}" placeholder="Tìm tác giả để sửa hoặc xóa"><button class="btn outline" type="submit">Tìm</button></form>
+      ${catalog.authors.length ? `<div class="books-table-wrap"><table class="books-table"><thead><tr><th>Tên</th><th>Thao tác</th></tr></thead><tbody>${catalog.authors.map(author => `<tr><td><strong>${esc(author.ho_ten)}</strong></td><td><div class="books-buttons"><button class="btn outline books-small" type="button" data-catalog-edit="${esc(author.tac_gia_id)}">Sửa</button><button class="btn danger books-small" type="button" data-catalog-delete="${esc(author.tac_gia_id)}">Xóa</button></div></td></tr>`).join('')}</tbody></table></div>` : '<p class="books-empty">Không có tác giả phù hợp.</p>'}
+      <div class="books-author-catalog-pages"><button class="btn outline books-small" type="button" data-author-page="prev" ${catalogAuthorPage === 1 ? 'disabled' : ''}>Trang trước</button><span>Trang ${catalogAuthorPage} / ${Math.max(1, Math.ceil(catalogAuthorTotal / 20))}</span><button class="btn outline books-small" type="button" data-author-page="next" ${catalogAuthorPage * 20 >= catalogAuthorTotal ? 'disabled' : ''}>Trang sau</button></div>`;
     return `<form class="books-catalog-form books-inset" data-type="${type}" data-id="${editing ? esc(editId) : ''}"><h3>${editing ? 'Sửa' : 'Thêm'} ${cfg.singular}</h3>${catalogFields(type, item)}<p class="books-error" role="alert"></p><div class="books-form-actions">${editing ? '<button class="btn outline" type="button" data-catalog-cancel>Hủy sửa</button>' : ''}<button class="btn" type="submit">${editing ? 'Lưu thay đổi' : 'Thêm ' + cfg.singular}</button></div></form>
       <div class="books-section-head"><h3>Danh sách ${cfg.title.toLocaleLowerCase('vi')}</h3><span>${catalog[type].length} mục</span></div>
       ${catalog[type].length ? `<div class="books-table-wrap"><table class="books-table"><thead><tr><th>${type === 'locations' ? 'Mã vị trí' : 'Tên'}</th>${type === 'categories' ? '<th>Mã</th>' : ''}${type === 'locations' ? '<th>Thể loại</th><th>Mô tả</th>' : ''}<th>Thao tác</th></tr></thead><tbody>${pager.slice('catalog-' + type, catalog[type]).map(row => `<tr><td><strong>${esc(row[cfg.label])}</strong></td>${type === 'categories' ? `<td>${esc(row.ma_the_loai)}</td>` : ''}${type === 'locations' ? `<td>${esc(findName(catalog.categories, row.the_loai_id, 'the_loai_id', 'ten_the_loai'))}</td><td>${esc(row.mo_ta || '—')}</td>` : ''}<td><div class="books-buttons"><button class="btn outline books-small" type="button" data-catalog-edit="${esc(row[cfg.key])}">Sửa</button><button class="btn danger books-small" type="button" data-catalog-delete="${esc(row[cfg.key])}">Xóa</button></div></td></tr>`).join('')}</tbody></table></div>` : '<p class="books-empty">Chưa có mục nào.</p>'}`;
   }
-  function openCatalog(type, editId = '') {
+  async function openCatalog(type, editId = '') {
     if (!configs[type]) return;
+    if (type === 'authors' && !authorsLoaded) await loadAuthorCatalog();
     if (modal?.dataset.kind === 'catalog' && modal.dataset.type === type) modalContent(catalogHtml(type, editId));
     else { openModal(configs[type].title, catalogHtml(type, editId), 'catalog'); modal.dataset.type = type; }
     mountCatalogPager(type);
   }
 
   function listHtml() {
-    return `<div class="books-head"><div><p class="books-eyebrow">DANH MỤC VÀ KHO SÁCH</p><h2>Sách / kho</h2><p>Tra cứu sách, quản lý danh mục và theo dõi từng bản sách trong kho.</p></div>${manage ? '<a class="btn" href="#/books/new">＋ Thêm sách</a>' : ''}</div>
-      <section class="books-toolbar"><div class="books-section-head"><h3>Danh mục liên quan</h3>${manage ? `<div class="books-buttons">${Object.entries(configs).map(([type, cfg]) => `<button class="btn outline" type="button" data-catalog="${type}">${cfg.title}</button>`).join('')}</div>` : ''}</div><form id="books-filter" class="books-filter"><label class="books-field">Tìm sách<input class="input" name="q" value="${esc(filters.q)}" placeholder="Tên sách, mã sách hoặc ISBN"></label><label class="books-field">Thể loại<select class="select" name="category">${options(catalog.categories, 'the_loai_id', 'ten_the_loai', filters.category, 'Tất cả thể loại')}</select></label><button class="btn" type="submit">Tìm kiếm</button></form></section>
-      <section class="books-card"><div class="books-section-head"><h3>Danh sách sách</h3><span>${rows.length} đầu sách</span></div>${rows.length ? `<div class="books-table-wrap"><table class="books-table"><thead><tr><th>Sách</th><th>Thể loại</th><th>ISBN</th><th>Bản sách</th><th>Trạng thái</th><th></th></tr></thead><tbody>${pager.slice('books', rows).map(row => { const available = Number(row.available) || 0, total = Number(row.total_copies) || 0; return `<tr><td><div class="books-book-cell">${cover(row)}<div><strong>${esc(row.ten_sach)}</strong><small>${esc(row.ma_sach)}</small></div></div></td><td>${esc(row.ten_the_loai)}</td><td>${esc(row.isbn || '—')}</td><td><b>${available}</b> / ${total} có sẵn</td><td>${available ? pill('available') : '<span class="books-pill amber">Hết bản có sẵn</span>'}</td><td><a class="btn outline books-small" href="#/books/${esc(row.sach_id)}">Chi tiết →</a></td></tr>`; }).join('')}</tbody></table></div>` : '<p class="books-empty">Không có sách phù hợp. Hãy thử từ khóa hoặc thể loại khác.</p>'}</section>`;
+    return `<h1 class="heading books-list-title">Quản lý sách</h1>
+      <section class="books-toolbar">
+      <form id="books-filter" class="books-filter" role="search">
+        <label class="books-field">Tìm sách<input class="input" type="search" name="q" value="${esc(filters.q)}" placeholder="Tên sách, mã sách hoặc ISBN"></label>
+        <button class="btn" type="submit">Tìm kiếm</button>
+      </form>
+      <nav class="books-buttons books-search-actions" aria-label="Quản lý sách">
+        <a class="btn" href="#/books" aria-current="page">Sách</a>
+        <a class="btn outline" href="#/ebooks">Ebook</a>
+        ${manage ? '<button class="btn outline" type="button" data-catalog="categories">Quản lý thể loại</button>' : ''}
+        ${manage ? '<a class="btn outline" href="#/books/new">+ Thêm sách</a>' : ''}
+      </nav>
+    </section>
+      <section class="books-card"><div class="books-section-head"><h3>Danh sách sách</h3><span>${rows.length} đầu sách</span></div>${rows.length ? `<div class="books-table-wrap"><table class="books-table"><thead><tr><th>Sách</th><th>Thể loại</th><th>ISBN</th><th>Bản sách</th><th>Trạng thái</th><th></th></tr></thead><tbody>${pager.slice('books', rows).map(row => { const available = Number(row.available) || 0, total = Number(row.total_copies) || 0; return `<tr><td><div class="books-book-cell">${cover(row)}<div><strong>${esc(row.ten_sach)}</strong><small>${esc(row.ma_sach)}</small></div></div></td><td>${esc(row.ten_the_loai)}</td><td>${esc(row.isbn || '—')}</td><td><b>${available}</b> có sẵn / ${total} bản</td><td>${available ? pill('available') : '<span class="books-pill amber">Hết bản có sẵn</span>'}</td><td><a class="btn outline books-small" href="#/books/${esc(row.sach_id)}">Chi tiết →</a></td></tr>`; }).join('')}</tbody></table></div>` : '<p class="books-empty">Không có sách phù hợp. Hãy thử từ khóa khác.</p>'}</section>`;
   }
 
   function formHtml() {
     const row = book || {}, editing = view === 'edit';
-    const authors = new Set((row.authors || []).map(author => Number(author.tac_gia_id)));
     return `<a class="books-back" href="${editing ? `#/books/${esc(row.sach_id)}` : '#/books'}">← ${editing ? 'Về chi tiết sách' : 'Về danh sách sách'}</a><div class="books-head"><div><p class="books-eyebrow">THÔNG TIN ĐẦU SÁCH</p><h2>${editing ? 'Sửa sách' : 'Thêm sách'}</h2><p>${editing ? 'Chỉnh sửa thông tin chung của đầu sách.' : 'Nhập thông tin đầu sách. Bản sách vật lý được thêm ở trang chi tiết.'}</p></div></div>
       <form id="books-form" class="books-card books-form-card"><h3>Thông tin cơ bản</h3><div class="books-form-grid">
         <label class="books-field">Mã sách *<input class="input" name="ma_sach" required maxlength="32" value="${esc(row.ma_sach || '')}" placeholder="Ví dụ: BK-006"></label><label class="books-field">Tên sách *<input class="input" name="ten_sach" required maxlength="255" value="${esc(row.ten_sach || '')}"></label>
-        <label class="books-field">Thể loại *<select class="select" name="the_loai_id" required>${options(catalog.categories, 'the_loai_id', 'ten_the_loai', row.the_loai_id, 'Chọn thể loại')}</select></label><label class="books-field">ISBN<input class="input" name="isbn" maxlength="20" value="${esc(row.isbn || '')}"></label>
-        <label class="books-field">Nhà xuất bản<select class="select" name="nha_xuat_ban_id">${options(catalog.publishers, 'nha_xuat_ban_id', 'ten_nha_xuat_ban', row.nha_xuat_ban_id, 'Chưa chọn')}</select></label><label class="books-field">Năm xuất bản<input class="input" name="nam_xuat_ban" type="number" min="1" max="9999" value="${esc(row.nam_xuat_ban ?? '')}"></label>
+        <div class="books-field"><label for="books-category">Thể loại *</label><div class="books-catalog-row"><select class="select" id="books-category" name="the_loai_id" required>${options(catalog.categories, 'the_loai_id', 'ten_the_loai', row.the_loai_id, 'Chọn thể loại')}</select>${manage ? '<button class="btn outline" type="button" data-catalog="categories">+ Thêm thể loại</button>' : ''}</div></div><label class="books-field">ISBN<input class="input" name="isbn" maxlength="20" value="${esc(row.isbn || '')}"></label>
+        <div class="books-field"><label for="books-publisher">Nhà xuất bản</label><div class="books-catalog-row"><select class="select" id="books-publisher" name="nha_xuat_ban_id">${options(catalog.publishers, 'nha_xuat_ban_id', 'ten_nha_xuat_ban', row.nha_xuat_ban_id, 'Chưa chọn')}</select>${manage ? '<button class="btn outline" type="button" data-catalog="publishers">+ Thêm nhà xuất bản</button>' : ''}</div></div><label class="books-field">Năm xuất bản<input class="input" name="nam_xuat_ban" type="number" min="1" max="9999" value="${esc(row.nam_xuat_ban ?? '')}"></label>
         <label class="books-field">Giá bìa (đ)<input class="input" name="gia_bia" type="number" min="0" max="999999999999" step="1" value="${esc(row.gia_bia ?? '')}"></label><label class="books-field">Lưu hành<select class="select" name="dang_luu_hanh"><option value="1" ${Number(row.dang_luu_hanh ?? 1) === 1 ? 'selected' : ''}>Có</option><option value="0" ${Number(row.dang_luu_hanh ?? 1) === 0 ? 'selected' : ''}>Ngừng</option></select></label>
-        <div class="books-field books-span"><span>Tác giả</span><div class="books-checks">${catalog.authors.map(author => `<label><input type="checkbox" name="author_ids" value="${esc(author.tac_gia_id)}" ${authors.has(Number(author.tac_gia_id)) ? 'checked' : ''}> ${esc(author.ho_ten)}</label>`).join('') || '<span>Chưa có tác giả. Hãy tạo từ trang danh sách.</span>'}</div></div>
+        <div class="books-field books-span" id="books-author-picker"><label for="books-author-search">Tác giả · tìm trong danh sách</label><div class="books-catalog-row"><div class="books-author-entry"><span class="books-author-chips"></span><input class="input" id="books-author-search" type="search" autocomplete="off" maxlength="100" placeholder="Nhập tên tác giả…"></div>${manage ? '<button class="btn outline" type="button" data-catalog="authors">+ Thêm tác giả</button>' : ''}</div><div class="books-author-panel" hidden><div class="books-author-results"></div><button class="books-author-more" type="button" data-author-more hidden>Xem thêm kết quả</button></div></div>
         <label class="books-field books-span">Mô tả<textarea class="input books-textarea" name="mo_ta" maxlength="3000">${esc(row.mo_ta || '')}</textarea></label>
         <div class="books-field books-span"><span>Ảnh bìa (không bắt buộc)</span><div class="books-cover-upload"><div class="books-cover-preview">${cover(row, true)}</div><div><input class="input" id="books-cover-input" name="cover" type="file" accept="image/jpeg,image/png,image/webp"><p class="books-help">JPG, PNG hoặc WebP, tối đa 5 MB. Ảnh vuông sẽ hiển thị trọn vẹn trong khung bìa dọc. Để trống nếu không muốn thay ảnh hiện tại.</p></div></div></div>
       </div><p class="books-error" role="alert"></p><div class="books-form-actions"><a class="btn outline" href="${editing ? `#/books/${esc(row.sach_id)}` : '#/books'}">Hủy</a><button class="btn" type="submit">${editing ? 'Lưu thay đổi' : 'Tạo sách'}</button></div></form>`;
@@ -137,7 +239,7 @@ export async function mount({ container, params = {}, signal, view = 'list' }) {
   async function saveBook(form) {
     const values = new FormData(form), file = form.querySelector('#books-cover-input').files[0];
     if (file && (!['image/jpeg', 'image/png', 'image/webp'].includes(file.type) || file.size > 5 * 1024 * 1024)) throw new Error('Ảnh bìa phải là JPG, PNG hoặc WebP, tối đa 5 MB.');
-    const payload = { ma_sach: String(values.get('ma_sach')).trim(), ten_sach: String(values.get('ten_sach')).trim(), the_loai_id: Number(values.get('the_loai_id')), isbn: values.get('isbn') || null, nha_xuat_ban_id: values.get('nha_xuat_ban_id') ? Number(values.get('nha_xuat_ban_id')) : null, nam_xuat_ban: values.get('nam_xuat_ban') ? Number(values.get('nam_xuat_ban')) : null, gia_bia: values.get('gia_bia') ? Number(values.get('gia_bia')) : null, mo_ta: String(values.get('mo_ta')).trim() || null, dang_luu_hanh: Number(values.get('dang_luu_hanh')), author_ids: values.getAll('author_ids').map(Number) };
+    const payload = { ma_sach: String(values.get('ma_sach')).trim(), ten_sach: String(values.get('ten_sach')).trim(), the_loai_id: Number(values.get('the_loai_id')), isbn: values.get('isbn') || null, nha_xuat_ban_id: values.get('nha_xuat_ban_id') ? Number(values.get('nha_xuat_ban_id')) : null, nam_xuat_ban: values.get('nam_xuat_ban') ? Number(values.get('nam_xuat_ban')) : null, gia_bia: values.get('gia_bia') ? Number(values.get('gia_bia')) : null, mo_ta: String(values.get('mo_ta')).trim() || null, dang_luu_hanh: Number(values.get('dang_luu_hanh')), author_ids: [...selectedAuthors.keys()].map(Number) };
     const result = await request(view === 'edit' ? '/books/' + book.sach_id : '/books', { method: view === 'edit' ? 'PUT' : 'POST', body: payload, signal });
     const id = result.data.sach_id;
     if (file) {
@@ -150,12 +252,15 @@ export async function mount({ container, params = {}, signal, view = 'list' }) {
 
   root.addEventListener('submit', async event => {
     event.preventDefault(); const form = event.target;
-    if (form.id === 'books-filter') await pending(form, async () => { const values = new FormData(form); filters.q = String(values.get('q')); filters.category = String(values.get('category')); pager.reset('books'); await loadRows(); render(); });
+    if (form.id === 'books-filter') await pending(form, async () => { const values = new FormData(form); filters.q = String(values.get('q')); pager.reset('books'); await loadRows(); render(); });
     if (form.id === 'books-form') await pending(form, () => saveBook(form));
   });
   root.addEventListener('click', async event => {
     const button = event.target.closest('button'); if (!button || !root.contains(button)) return;
-    if (button.dataset.catalog) openCatalog(button.dataset.catalog);
+    if (button.dataset.catalog) { try { await openCatalog(button.dataset.catalog); } catch (error) { if (!signal.aborted) toast(errorMessage(error)); } return; }
+    if (button.dataset.authorAdd) { const author = authorRows.find(row => String(row.tac_gia_id) === button.dataset.authorAdd); if (author) selectAuthors([author]); return; }
+    if (button.dataset.authorRemove) { selectedAuthors.delete(button.dataset.authorRemove); renderAuthorPicker(); return; }
+    if (button.hasAttribute('data-author-more')) { await loadAuthorResults(); return; }
     if (button.hasAttribute('data-copy-new')) openModal('Thêm bản sách', copyHtml(), 'copy');
     if (button.dataset.copyEdit) { const copy = book.copies.find(row => String(row.ban_sach_id) === button.dataset.copyEdit); if (copy) openModal('Sửa bản sách', copyHtml(copy), 'copy'); }
     if (button.dataset.copyDelete) {
@@ -167,6 +272,9 @@ export async function mount({ container, params = {}, signal, view = 'list' }) {
       finally { if (button.isConnected) button.disabled = false; }
     }
     if (button.hasAttribute('data-delete-book')) openModal('Xác nhận xóa sách', deleteHtml(), 'delete');
+  });
+  root.addEventListener('input', event => {
+    if (event.target.id === 'books-author-search') scheduleAuthorSearch(event.target.value);
   });
   root.addEventListener('change', event => {
     if (event.target.id !== 'books-cover-input') return;
@@ -180,13 +288,21 @@ export async function mount({ container, params = {}, signal, view = 'list' }) {
   async function onModalClick(event) {
     const button = event.target.closest('button'); if (!button || !modal?.contains(button)) return;
     if (button.hasAttribute('data-close')) { closeModal(); return; }
+    if (button.dataset.authorPage) {
+      const previousPage = catalogAuthorPage;
+      catalogAuthorPage += button.dataset.authorPage === 'next' ? 1 : -1;
+      button.disabled = true;
+      try { await loadAuthorCatalog(); if (modal?.open) modalContent(catalogHtml('authors')); }
+      catch (error) { catalogAuthorPage = previousPage; button.disabled = false; if (!signal.aborted) toast(errorMessage(error)); }
+      return;
+    }
     if (button.hasAttribute('data-catalog-cancel')) { modalContent(catalogHtml(modal.dataset.type)); return; }
     if (button.dataset.catalogEdit) { modalContent(catalogHtml(modal.dataset.type, button.dataset.catalogEdit)); return; }
     if (button.dataset.catalogDelete) {
       const type = modal.dataset.type, cfg = configs[type], item = catalog[type].find(row => String(row[cfg.key]) === button.dataset.catalogDelete);
       if (!item || !confirm(`Xóa ${cfg.singular} này?`)) return;
       button.disabled = true;
-      try { await request('/' + type + '/' + item[cfg.key], { method: 'DELETE', signal }); await loadCatalog(); modalContent(catalogHtml(type)); if (view === 'list') { await loadRows(); render(); } toast('Đã xóa mục.'); }
+      try { await request('/' + type + '/' + item[cfg.key], { method: 'DELETE', signal }); if (type === 'authors') await loadAuthorCatalog(); else await loadCatalog(); modalContent(catalogHtml(type)); if (type === 'categories') syncCategorySelect(); if (type === 'publishers') syncPublisherSelect(); if (type === 'authors') { selectedAuthors.delete(String(item.tac_gia_id)); renderAuthorPicker(); } if (view === 'list') { await loadRows(); render(); } toast('Đã xóa mục.'); }
       catch (error) { if (!signal.aborted) toast(errorMessage(error)); }
       finally { if (button.isConnected) button.disabled = false; }
     }
@@ -199,11 +315,32 @@ export async function mount({ container, params = {}, signal, view = 'list' }) {
   }
   async function onModalSubmit(event) {
     event.preventDefault(); const form = event.target;
+    if (form.id === 'books-author-filter') { await pending(form, async () => { catalogAuthorQuery = String(new FormData(form).get('q')).trim(); catalogAuthorPage = 1; await loadAuthorCatalog(); modalContent(catalogHtml('authors')); }); return; }
     if (form.classList.contains('books-catalog-form')) await pending(form, async () => {
       const type = form.dataset.type, id = form.dataset.id, payload = Object.fromEntries(new FormData(form));
+      if (type === 'authors' && !id) {
+        const group = payload.author_mode === 'group';
+        const names = group ? String(payload.author_names).split(/\r?\n/).map(name => name.trim()).filter(Boolean) : [payload.ho_ten.trim()];
+        if (group && (names.length < 2 || names.length > 20)) throw new Error('Nhóm tác giả cần từ 2 đến 20 tên, mỗi dòng một tên.');
+        if (!group && !names[0]) throw new Error('Vui lòng nhập họ tên tác giả.');
+        const saved = await request('/authors/batch', { method: 'POST', body: { names }, signal });
+        selectAuthors(saved.data.tac_gia_ids.map((authorId, index) => ({ tac_gia_id: authorId, ho_ten: names[index] })));
+        authorsLoaded = false;
+        if (form.closest('dialog') === modal) closeModal();
+        toast('Đã chọn tác giả cho sách.');
+        return;
+      }
+      delete payload.author_mode;
       if (type === 'locations') payload.the_loai_id = Number(payload.the_loai_id);
-      await request('/' + type + (id ? '/' + id : ''), { method: id ? 'PUT' : 'POST', body: payload, signal });
-      await loadCatalog(); modalContent(catalogHtml(type)); if (view === 'list') { await loadRows(); render(); }
+      const saved = await request('/' + type + (id ? '/' + id : ''), { method: id ? 'PUT' : 'POST', body: payload, signal });
+      if (type === 'authors') await loadAuthorCatalog(); else await loadCatalog();
+      modalContent(catalogHtml(type));
+      if (type === 'categories') syncCategorySelect(id ? undefined : saved.data?.the_loai_id);
+      if (type === 'publishers') syncPublisherSelect(id ? undefined : saved.data?.nha_xuat_ban_id);
+      if (type === 'authors') {
+        if (!id || selectedAuthors.has(String(id))) selectAuthors([{ tac_gia_id: saved.data?.tac_gia_id, ho_ten: payload.ho_ten }]);
+      }
+      if (view === 'list') { await loadRows(); render(); }
       toast(id ? 'Đã cập nhật mục.' : 'Đã thêm mục.');
     });
     if (form.id === 'books-copy-form') await pending(form, async () => {
@@ -214,5 +351,6 @@ export async function mount({ container, params = {}, signal, view = 'list' }) {
     });
   }
   render();
-  return () => { closeModal(); if (previewUrl) URL.revokeObjectURL(previewUrl); container.closest('.content')?.classList.remove('books-content'); };
+  if (view === 'new' || view === 'edit') renderAuthorPicker();
+  return () => { clearTimeout(authorTimer); closeModal(); if (previewUrl) URL.revokeObjectURL(previewUrl); container.closest('.content')?.classList.remove('books-content'); };
 }

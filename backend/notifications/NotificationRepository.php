@@ -11,8 +11,9 @@ final class NotificationRepository {
         if (($filters['status'] ?? 'all') === 'unread') $where .= ' AND read_at IS NULL';
         if (($filters['status'] ?? 'all') === 'read') $where .= ' AND read_at IS NOT NULL';
         $types = match ($filters['type'] ?? 'all') {
-            'borrow' => ['borrow-approved', 'borrow-rejected'],
-            'renewal' => ['renewal-approved', 'renewal-rejected'],
+            'borrow' => ['borrow-approved', 'borrow-rejected', 'borrow-cancelled', 'borrow-handed-over'],
+            'card' => ['card-locked', 'card-unlocked'],
+            'renewal' => ['renewal-approved', 'renewal-rejected', 'renewal-reviewed'],
             'due' => ['due-reminder', 'loan-overdue', 'access-expired'],
             default => [],
         };

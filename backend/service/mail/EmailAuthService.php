@@ -29,7 +29,7 @@ final class EmailAuthService {
   $email=$this->email($d);$this->sender->ready();$this->throttle('register',$email);
   $token=Input::transaction($this->db,function()use($d){$account=(new AccountService($this->db))->create($d);$id=$account['tai_khoan_id'];Input::query($this->db,'UPDATE tai_khoan SET email_verification_required=1 WHERE tai_khoan_id=?',[$id]);return $this->issue($id,'verify');});
   $sent=$this->deliver($email,'verify',$token);
-  return ['verification_required'=>true,'message'=>$sent?'Đã tạo tài khoản. Kiểm tra email để xác thực trước khi đăng nhập.':'Tài khoản đã tạo nhưng chưa gửi được email. Hãy chờ 60 giây và chọn gửi lại liên kết.'];
+  return ['verification_required'=>true,'mail_inbox_url'=>$this->sender->localInboxUrl(),'message'=>$sent?($this->sender->localInboxUrl()?'Đã tạo tài khoản. Mở hộp thư thử để xác thực trước khi đăng nhập.':'Đã tạo tài khoản. Kiểm tra email để xác thực trước khi đăng nhập.'):'Tài khoản đã tạo nhưng chưa gửi được email. Hãy chờ 60 giây và chọn gửi lại liên kết.'];
  }
  public function requestLink(array $d,string $purpose): array {
   $email=$this->email($d);$this->sender->ready();$this->throttle($purpose,$email);
@@ -43,7 +43,7 @@ final class EmailAuthService {
    return $this->issue((int)$u['tai_khoan_id'],$purpose);
   });
   if($token)$this->deliver($email,$purpose,$token);
-  return ['message'=>'Nếu email đủ điều kiện, liên kết sẽ được gửi. Kiểm tra cả thư rác; mỗi lần gửi cách nhau ít nhất 60 giây.'];
+  return ['message'=>$this->sender->localInboxUrl()?'Nếu email đủ điều kiện, liên kết sẽ xuất hiện tại http://127.0.0.1:8025. Mỗi lần gửi cách nhau ít nhất 60 giây.':'Nếu email đủ điều kiện, liên kết sẽ được gửi. Kiểm tra cả thư rác; mỗi lần gửi cách nhau ít nhất 60 giây.'];
  }
  public function consume(array $d,string $purpose): array {
   $raw=Input::text($d,'token',64);if(!preg_match('/\A[a-f0-9]{64}\z/',$raw))throw new ApiException(422,'INVALID_TOKEN','Liên kết không hợp lệ.');
